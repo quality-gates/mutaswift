@@ -16,6 +16,7 @@ enum Flag: String {
     case coverage = "--coverage"
     case json = "--json"
     case quiet = "--quiet"
+    case gitlab = "--logger-gitlab"
     case github = "--logger-github"
     case summary = "--logger-summary-json"
     case diff = "--git-diff-lines"
@@ -28,6 +29,7 @@ enum Parameter: String {
     case jobs = "--jobs"
     case timeout = "--timeout"
     case batch = "--batch-size"
+    case mutant = "--run-mutant-id"
     case limit = "--limit"
     case enable = "--enable"
     case disable = "--disable"
@@ -94,6 +96,7 @@ struct Options {
       --include PATH | --exclude PATH   Filter by package-relative path prefix
       --git-diff-lines           Restrict to tracked lines changed since the merge base
       --git-diff-base REF        Compare against REF (default origin/HEAD or master)
+      --run-mutant-id ID         Select one edit using its JSON id
       --limit N                  Run the first N selected edits
       --min-msi PERCENT          Require this score across all edits
       --min-covered-msi PERCENT  Require this score over covered edits
@@ -103,6 +106,7 @@ struct Options {
       --update-baseline          Save survivors to FILE or mutaswift-baseline.json
       --json                     Print JSON results instead of text
       --quiet                    Show only survivors and totals in text
+      --logger-gitlab            Write mutaswift-gitlab.json for Code Quality
       --logger-github            Annotate survivors in GitHub Actions
       --logger-summary-json      Write mutaswift-summary.json
       --help, -h                 Show this help
@@ -141,6 +145,16 @@ struct Options {
         if let files = parsed.values[.baseline], files.count > 1 { throw UsageError("Expected one --baseline") }
     }
 
+    private func replay(_ ids: [String], in selected: some Sequence<Mutation>) throws -> [Mutation] {
+        guard ids.count == 1, let match = selected.first(where: { $0.id == ids.first }) else {
+            throw UsageError("Expected a single matching mutant ID")
+        }
+        if args.flags.contains(.diff) || args.flags.contains(.update) {
+            throw UsageError("Single-mutant runs cannot filter a diff or update baselines")
+        }
+        return [match]
+    }
+
     func select(_ mutations: [Mutation]) throws -> [Mutation] {
         let included = args.values[.include] ?? []
         let excluded = args.values[.exclude] ?? []
@@ -152,6 +166,7 @@ struct Options {
                 && (enabled.isEmpty || matches(edit.kind, enabled))
                 && !matches(edit.kind, disabled)
         }
+        if let ids = args.values[.mutant] { return try replay(ids, in: selected) }
         if args.flags.contains(.diff) {
             let changes = GitChanges(root: URL(fileURLWithPath: "."))
             return Array(try changes.filter(Array(selected), base: args.values[.base]?.first).prefix(limit))

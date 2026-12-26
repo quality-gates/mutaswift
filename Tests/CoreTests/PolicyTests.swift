@@ -197,3 +197,31 @@ final class PolicyTests: XCTestCase {
         XCTAssertEqual(try run(write, [eof]), 0)
     }
 }
+
+extension PolicyTests {
+    func testReplayAndCodeQuality() throws {
+        let mutation = edit("Example.swift", "arithmetic")
+        XCTAssertEqual(mutation.id, "Example.swift@0-1:arithmetic:YSUKYg==")
+        let replay = ["--run-mutant-id", mutation.id]
+        XCTAssertEqual(try Options(replay).select([edit("B"),mutation]), [mutation])
+        for args in [replay + replay,replay + ["--update-baseline"],replay + ["--git-diff-lines"]] {
+            XCTAssertThrowsError(try Options(args).select([mutation]))
+        }
+        XCTAssertThrowsError(try Options(replay).select([edit("A")]))
+        let dir = try directory()
+        let sink = try FileHandle(forWritingTo: URL(fileURLWithPath: "/dev/null"))
+        let cli = try Options(["--logger-gitlab"])
+        let results = [ResultRow(mutation: mutation, outcome: .survived), rows[0]]
+        XCTAssertEqual(try cli.report(results, output: sink, directory: dir), 0)
+        let data = try Data(contentsOf: dir.appendingPathComponent("mutaswift-gitlab.json"))
+        let issues = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String:Any]])
+        XCTAssertEqual(issues.count, 1)
+        XCTAssertEqual(issues.first?["fingerprint"] as? String, mutation.id)
+        XCTAssertEqual(issues.first?["check_name"] as? String, "arithmetic")
+        XCTAssertEqual(issues.first?["severity"] as? String, "major")
+        XCTAssertEqual(issues.first?["description"] as? String, "Survived arithmetic → a%\nb")
+        let whereFound = try XCTUnwrap(issues.first?["location"] as? [String:Any])
+        XCTAssertEqual(whereFound["path"] as? String, "Example.swift")
+        XCTAssertEqual(whereFound["lines"] as? [String:Int], ["begin":2])
+    }
+}

@@ -51,13 +51,7 @@ extension Options {
     private func write(_ report: Report, to output: FileHandle, directory: URL) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        if args.flags.contains(.summary) {
-            let url = directory.appendingPathComponent("mutaswift-summary.json")
-            if let baseline, URL(fileURLWithPath: baseline, relativeTo: directory).standardizedFileURL == url.standardizedFileURL {
-                throw UsageError("The baseline and summary require distinct paths")
-            }
-            try encoder.encode(report.summary).write(to: url, options: .atomic)
-        }
+        try report.files(options: self, directory: directory, encoder: encoder)
         if args.flags.contains(.json) {
             let data = try encoder.encode(report)
             try output.write(contentsOf: data + [10])
@@ -128,5 +122,33 @@ private struct Escape: Codable, Hashable {
             }
             return Escape(mutation: edit, original: String(decoding: data[edit.start..<edit.end], as: UTF8.self))
         }
+    }
+}
+
+private extension Report {
+    func files(options: Options, directory: URL, encoder: JSONEncoder) throws {
+        func destination(_ name: String) throws -> URL {
+            let url = directory.appendingPathComponent(name)
+            if let baseline = options.baseline,
+               URL(fileURLWithPath: baseline, relativeTo: directory).standardizedFileURL == url.standardizedFileURL {
+                throw UsageError("The baseline and report require distinct paths")
+            }
+            return url
+        }
+        if options.args.flags.contains(.summary) {
+            try encoder.encode(summary).write(to: destination("mutaswift-summary.json"), options: .atomic)
+        }
+        if options.args.flags.contains(.gitlab) {
+            let issues = results.filter { $0.outcome == .survived }.map { $0.mutation.gitLabIssue }
+            let data = try JSONSerialization.data(withJSONObject: issues, options: .sortedKeys)
+            try data.write(to: destination("mutaswift-gitlab.json"), options: .atomic)
+        }
+    }
+}
+
+private extension Mutation {
+    var gitLabIssue: [String: Any] {
+        ["description": "Survived \(kind) → \(replacement)", "check_name": kind,
+         "fingerprint": id, "severity": "major", "location": ["path": path, "lines": ["begin": line]]]
     }
 }
