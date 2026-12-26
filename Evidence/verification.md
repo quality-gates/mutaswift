@@ -15,7 +15,7 @@ The [report](self.json) records 1,750 kills, 131 survivors, 163 uncovered edits,
 
 `make uat` ran 13 CLI cases, including duplicate and missing IDs, invalid source and edits, failing baselines, an infinite loop, Git selection and mixed test frameworks. The integration suite checked replay, thresholds, reporting, baselines and per-test selection. A separate Swift Testing fixture recorded three kills, four survivors and 24 uncovered edits.
 
-All 78 Pricing results with both catalogs enabled matched separate SwiftPM builds of the actual edits. Each of the [178 survey edits](../Benchmarks/gaps.md) changed output across five runs and failed its generated XCTest assertion. The [follow-up survey](../Benchmarks/areas.md) found three exact matches in 16 new examples.
+All 78 Pricing results with both catalogs enabled matched separate SwiftPM builds of the actual edits. Each of the [178 survey edits](../Benchmarks/gaps.md) changed output across five runs and was killed by the generated SwiftPM suite. The [follow-up survey](../Benchmarks/areas.md) found three exact matches in 16 new examples.
 
 Independent review caught a precedence error in negative literals before member access. Swift rejects `-3.description` because it negates a string. Grouping the replacement as `(-3)` made the direct and batched results identical. Review returned PASS+NOTES after the fix.
 
