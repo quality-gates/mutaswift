@@ -40,7 +40,14 @@ struct Runner {
     let options: Options
 
     func build() throws -> Execution {
-        try Command(root: project.root, arguments: ["swift", "build", "--build-tests"]).run(300)
+        var arguments = ["swift", "build", "--build-tests"]
+        #if os(macOS)
+        let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("mutaswift/ModuleCache")
+        arguments += ["--build-system", "native", "--disable-index-store",
+                      "-Xswiftc", "-module-cache-path", "-Xswiftc", cache.path]
+        #endif
+        return try Command(root: project.root, arguments: arguments).run(300)
     }
 
     func run(_ mutations: [Mutation]) throws -> [ResultRow] {

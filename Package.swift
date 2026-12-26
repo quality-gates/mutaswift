@@ -18,7 +18,7 @@ let host = ProcessInfo.processInfo.environment["SWIFT_HOST_LIB"] ?? {
     return "/usr/local/swift/usr/lib/swift/host"
     #endif
 }()
-let settings: [SwiftSetting] = [.unsafeFlags(["-I", host])]
+let settings: [SwiftSetting] = [.unsafeFlags(["-I" + host])]
 let package = Package(
     name: "mutaswift", platforms: [.macOS(.v14)],
     targets: [
