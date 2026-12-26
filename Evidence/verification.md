@@ -1,40 +1,44 @@
 # Production verification
 
-On 26 December 2026, mutaswift 0.1.2 ran the default catalog on all 17 files under Sources at `fc40f5a`. No path or operator filters, baseline, diff restriction, test selection or limit were active.
+On 26 December 2026, mutaswift ran the default rules on all Swift files under `Sources` at `3c684cb`. The run used coverage tracing. It had no path filters, rule filters, baseline, Git restriction, test selection or limit.
 
 | Gate | Observed | Required |
 | --- | ---: | ---: |
-| MSI | 1,750 / 2,049 = 85.41% | 60% |
-| Covered MSI | 1,750 / 1,886 = 92.79% | 80% |
-| XCTest | 53 passed | 0 failures |
+| MSI | 2,389 / 2,913 = 82.01% | 60% |
+| Covered MSI | 2,389 / 2,696 = 88.61% | 80% |
+| XCTest | 67 passed | 0 failures |
 | messwift unusedcode, design, codesize | 0 findings | 0 findings |
 
-The [report](self.json) records 1,750 kills, 131 survivors, 163 uncovered edits, 5 invalid edits and 0 timeouts. Invalid edits and timeouts count against both scores. Every ID was unique and every row matched the discovery plan in order. With both optional catalogs enabled, a separate dry run on Sources produced 5,583 unique edits. The scores above cover the default catalog only.
+The [report](self.json) records 2,389 kills, 277 survivors, 217 uncovered edits, 25 invalid edits and 5 timeouts. Every ID was unique. Each row matched the discovery plan in order. Invalid edits and timeouts count against both scores. Edits that require an individual build run the whole suite without tracing and count as covered.
+
+The production run overlapped with other checks. All five timeouts were killed on [individual replay](replay.json) with `--coverage --jobs 1 --batch-size 1` and the same timeout. The original report and scores retain the timeouts. The first Pricing comparison also recorded four timeouts. An unchanged repeat of `make uat` passed. The cause of the delays is unknown.
+
+## What changed in the default rules?
+
+On the same source tree, the new defaults kept all 2,428 edits from v0.1.2 and added 485. Of those additions, tests killed 364, 55 survived, 41 were uncovered, 20 were invalid and 5 timed out. The combined `--extended --exhaustive` plan contained 6,626 distinct edits. Every default ID matched across flag combinations.
+
+In a cart test, checking for membership caught a missing append but missed an item inserted at the front. Checking the order killed the surviving mutant on replay. On [Pricing](../Benchmarks/Fixture), the default rules produced 38 distinct changes in output, up from 28 on the same inputs. The [comparison](../Benchmarks/comparison.md) explains how the probe distinguishes outputs.
 
 ## Acceptance and negative tests
 
-`make uat` ran 13 CLI cases, including duplicate and missing IDs, invalid source and edits, failing baselines, an infinite loop, Git selection and mixed test frameworks. The integration suite checked replay, thresholds, reporting, baselines and per-test selection. A separate Swift Testing fixture recorded three kills, four survivors and 24 uncovered edits.
+`make uat` ran 14 CLI cases, including duplicate and missing IDs, invalid source and edits, failing baselines, timeouts, Git selection and mixed test frameworks. Integration tests checked replay, thresholds, reporting, baselines and per-test selection. A Swift Testing fixture recorded four kills, six survivors and 33 uncovered edits.
 
-All 78 Pricing results with both catalogs enabled matched separate SwiftPM builds of the actual edits. Each of the [178 survey edits](../Benchmarks/gaps.md) changed output across five runs and was killed by the generated SwiftPM suite. The [follow-up survey](../Benchmarks/areas.md) found three exact matches in 16 new examples.
+All 80 Pricing outcomes with both optional catalogs enabled matched separate SwiftPM builds of the actual edits. Each [Swift example](../Benchmarks/gaps.md) changed output across five runs. The generated XCTest suite killed 78 edits using the defaults and the remaining 100 with `--extended`. The [follow-up checks](../Benchmarks/areas.md) found 12 exact matches by default and two more with `--extended`. XCTest killed all 12 default edits. Task detachment and a build target change remain outside these rules.
 
-Independent review caught a precedence error in negative literals before member access. Swift rejects `-3.description` because it negates a string. Grouping the replacement as `(-3)` made the direct and batched results identical. Review returned PASS+NOTES after the fix.
+## Default Pricing benchmark
 
-## Extended Pricing benchmark
+The benchmark alternated which binary ran first across five pairs on an eight-core Apple M3 with macOS 26.7.3 and Apple Swift 6.4.4. Each time includes startup, the package build, testing with coverage and JSON output. The reports stayed identical across repetitions for each binary. All 31 previous outcomes were unchanged. Tests killed all 12 additional edits.
 
-The runner originally rebuilt for each extended edit. Batching nine expression kinds cut the number of `swift build` calls from 21 to seven, including the initial build. An untimed run counted calls with a forwarding script on PATH. All five timed pairs produced identical JSON results in discovery order, with 18 kills and two invalid edits.
-
-| Runner | Wall times in seconds | Median |
+| Build | Seconds in trial order | Median in seconds |
 | --- | --- | ---: |
-| Individual builds | 21.257, 21.878, 25.049, 25.256, 23.853 | 23.853 |
-| Batched expressions | 8.792, 8.889, 10.358, 9.141, 9.375 | 9.141 |
+| v0.1.2 | 4.089, 3.745, 3.724, 3.729, 3.744 | 3.744 |
+| `3c684cb` | 4.002, 3.911, 4.018, 3.976, 3.956 | 3.976 |
 
-Median elapsed time fell 61.7% on the 20 extended Pricing edits. The slowest batched run was faster than the fastest individual run. These measurements include CLI startup, building, testing and reporting on an eight-core Apple M3 running macOS 26.7.3 with Apple Swift 6.4.4. Other verification jobs ran concurrently. Larger packages and structural edits can have different costs.
+Median runtime increased by 6.2% for 38.7% more edits. This sample has no dependencies. Larger packages with more individual builds can take longer. To repeat the comparison, build v0.1.2 in a separate checkout. From this checkout run `python3 Benchmarks/defaults.py /path/to/old/mutaswift .build/release/mutaswift`. Add `--discovery-only` to check the catalog without running tests.
 
-To reproduce, build two release binaries from the same tree. For the individual baseline, replace only `Sources/Core/Runner.swift` with the version at `a05447b` in a disposable checkout. Run `python3 Benchmarks/extended.py path/to/individual path/to/batched`. See also the [earlier tool comparison](../Benchmarks/comparison.md).
+## Reproduce the production scores
 
-## Reproduce
-
-Use `make verify` to rerun all gates. To check this saved result without executing mutants, run the following from the repository root.
+Run `make verify` from the repository root. To check the saved results without running mutants, use these commands.
 
 ```sh
 swift build -c release
@@ -42,4 +46,4 @@ swift build -c release
 python3 Scripts/check.py .build/plan.json Evidence/self.json
 ```
 
-The tested Git tree IDs are `730dabfad229e9ff5d873168fb0186a24032f67a` for Sources and `8cb19e044ce4f61b5e6f61a3c65a26079266dd96` for Tests. The manifest blob is `c31a102a1610149fb6989f5e33f56cc58efed93e`. The messwift binary SHA-256 was `77032fd42e80d3237951db3b0151d57911d0d089485f6624c1ce6e5e6f032b92`. The command `../messwift/.build/release/messwift Sources text unusedcode,design,codesize` exited 0 with no output.
+The tested Git tree IDs are `2ccae796503304556baac5c7608765f631836533` for Sources and `81f72f233b717a9c794917a4c7da8609d31f54d6` for Tests. The manifest blob is `c31a102a1610149fb6989f5e33f56cc58efed93e`. The messwift binary SHA-256 was `77032fd42e80d3237951db3b0151d57911d0d089485f6624c1ce6e5e6f032b92`. The command `../messwift/.build/release/messwift Sources text unusedcode,design,codesize` exited 0 with no output.

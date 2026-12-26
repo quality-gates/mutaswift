@@ -1,0 +1,79 @@
+{
+  "results": [
+    {
+      "mutation": {
+        "column": 9,
+        "end": 733,
+        "id": "Sources/Core/BindingVisitor.swift@704-733:extended.prepend:c2NvcGVzLmluc2VydChzY29wZS5uZXN0ZWQoKSwgYXQ6IDAp",
+        "kind": "extended.prepend",
+        "line": 25,
+        "path": "Sources/Core/BindingVisitor.swift",
+        "replacement": "scopes.insert(scope.nested(), at: 0)",
+        "start": 704
+      },
+      "outcome": "killed"
+    },
+    {
+      "mutation": {
+        "column": 9,
+        "end": 984,
+        "id": "Sources/Core/BindingVisitor.swift@955-984:extended.prepend:c2NvcGVzLmluc2VydChzY29wZS5uZXN0ZWQoKSwgYXQ6IDAp",
+        "kind": "extended.prepend",
+        "line": 32,
+        "path": "Sources/Core/BindingVisitor.swift",
+        "replacement": "scopes.insert(scope.nested(), at: 0)",
+        "start": 955
+      },
+      "outcome": "killed"
+    },
+    {
+      "mutation": {
+        "column": 21,
+        "end": 1734,
+        "id": "Sources/Core/BindingVisitor.swift@1686-1734:extended.bypass:JDAuZWxlbWVudHM=",
+        "kind": "extended.bypass",
+        "line": 48,
+        "path": "Sources/Core/BindingVisitor.swift",
+        "replacement": "$0.elements",
+        "start": 1686
+      },
+      "outcome": "killed"
+    },
+    {
+      "mutation": {
+        "column": 42,
+        "end": 1732,
+        "id": "Sources/Core/BindingVisitor.swift@1707-1732:extended.predicate:ISgkMC5wYXJhbWV0ZXJDbGF1c2UgPT0gbmlsKQ==",
+        "kind": "extended.predicate",
+        "line": 48,
+        "path": "Sources/Core/BindingVisitor.swift",
+        "replacement": "!($0.parameterClause == nil)",
+        "start": 1707
+      },
+      "outcome": "killed"
+    },
+    {
+      "mutation": {
+        "column": 45,
+        "end": 863,
+        "id": "Sources/Core/Package.swift@846-863:extended.property:cGF0aEV4dGVuc2lvbg==",
+        "kind": "extended.property",
+        "line": 22,
+        "path": "Sources/Core/Package.swift",
+        "replacement": "pathExtension",
+        "start": 846
+      },
+      "outcome": "killed"
+    }
+  ],
+  "summary": {
+    "coveredCodeMsi": 1,
+    "escapedCount": 0,
+    "killedCount": 5,
+    "msi": 1,
+    "notCoveredCount": 0,
+    "skippedCount": 0,
+    "timeOutCount": 0,
+    "totalMutantsCount": 5
+  }
+}
