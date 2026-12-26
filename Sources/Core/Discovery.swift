@@ -12,7 +12,8 @@ func discover(_ source: String, path: String, exhaustive: Bool = false) throws -
     let tree = OperatorTable.standardOperators.foldAll(file) { _ in }
     let visitor = Discovery(path: path, tree: tree, exhaustive: exhaustive)
     visitor.walk(tree)
-    return visitor.mutations
+    guard source.contains("mutator-disable-next-line") else { return visitor.mutations }
+    return applyDirectives(visitor.mutations, tree: tree, locations: visitor.locations)
 }
 
 private class MutationVisitor: SyntaxVisitor {

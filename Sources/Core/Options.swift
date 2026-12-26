@@ -18,6 +18,7 @@ enum Flag: String {
     case quiet = "--quiet"
     case github = "--logger-github"
     case summary = "--logger-summary-json"
+    case diff = "--git-diff-lines"
     case update = "--update-baseline"
     case strict = "--fail-on-escaped"
     case allowEmpty = "--ignore-msi-with-no-mutations"
@@ -34,6 +35,7 @@ enum Parameter: String {
     case exclude = "--exclude"
     case msi = "--min-msi"
     case covered = "--min-covered-msi"
+    case base = "--git-diff-base"
     case baseline = "--baseline"
 }
 
@@ -90,6 +92,8 @@ struct Options {
       --batch-size N             Maximum edits compiled together
       --enable NAME | --disable NAME    Filter operators, trailing * matches a prefix
       --include PATH | --exclude PATH   Filter by package-relative path prefix
+      --git-diff-lines           Restrict to tracked lines changed since the merge base
+      --git-diff-base REF        Compare against REF (default origin/HEAD or master)
       --limit N                  Run the first N selected edits
       --min-msi PERCENT          Require this score across all edits
       --min-covered-msi PERCENT  Require this score over covered edits
@@ -133,6 +137,7 @@ struct Options {
         coveredMinimum = try parsed.number(.covered, 0, 0...100)
         baseline = parsed.values[.baseline]?.first
         if parsed.flags.isSuperset(of: [.json, .github]) { throw UsageError("Choose --json or --logger-github") }
+        if let refs = parsed.values[.base], refs.count > 1 { throw UsageError("Expected one --git-diff-base") }
         if let files = parsed.values[.baseline], files.count > 1 { throw UsageError("Expected one --baseline") }
     }
 
@@ -147,10 +152,14 @@ struct Options {
                 && (enabled.isEmpty || matches(edit.kind, enabled))
                 && !matches(edit.kind, disabled)
         }
+        if args.flags.contains(.diff) {
+            let changes = GitChanges(root: URL(fileURLWithPath: "."))
+            return Array(try changes.filter(Array(selected), base: args.values[.base]?.first).prefix(limit))
+        }
         return Array(selected.prefix(limit))
     }
 }
 
-private func matches(_ kind: String, _ patterns: [String]) -> Bool {
+func matches(_ kind: String, _ patterns: [String]) -> Bool {
     patterns.contains { $0.hasSuffix("*") ? kind.hasPrefix($0.dropLast()) : $0 == kind }
 }

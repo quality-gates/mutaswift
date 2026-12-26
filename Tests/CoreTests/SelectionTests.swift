@@ -1,0 +1,59 @@
+import XCTest
+@testable import Core
+
+final class SelectionTests: XCTestCase {
+    func testAnnotationScope() throws {
+        let source = """
+        // mutator-disable-next-line
+        let first = true
+        let next = true // mutator-disable-next-line *
+        let omitted = 2
+        // mutator-disable-next-line comparison, integer.dec*
+        let valid = a < 7
+        // mutator-disable-next-lineXYZ
+        let last = false
+        """
+        let edits = try discover(source, path: "input")
+        XCTAssertEqual(edits.map(\.line), [3, 6, 8])
+        XCTAssertEqual(edits.map(\.kind), ["boolean", "integer.increment", "boolean"])
+    }
+
+    func testOnlyLineCommentsCanSuppress() throws {
+        let code = #"""
+        let s = """
+        // mutator-disable-next-line
+        \(true)
+        """
+        /* // mutator-disable-next-line */
+        let value = false
+        """#
+        XCTAssertEqual(try discover(code, path: "input").map(\.line), [1, 3, 6])
+    }
+
+    func testDiffHunks() throws {
+        let patch = """
+        --- a/Sources/A.swift
+        +++ b/Sources/A.swift
+        @@ -0,0 +1,2 @@
+        +@@ -0,0 +100 @@
+        +line
+        @@ -3,2 +4,0 @@
+        -gone
+        -gone
+        @@ -18 +19 @@ func name() {
+        -old
+        +new
+        """
+        XCTAssertEqual(try Array(addedLines(patch)), [1, 2, 19])
+        XCTAssertTrue(try addedLines("").isEmpty)
+        for malformed in ["@@ a", "@@ -1 -1 @@", "@@ -1 +a @@", "@@ -1 +2,X @@",
+                          "@@ -1 +-1 @@", "@@ -1 +2,-1 @@", "@@ -1 +2,\(Int.max) @@"] {
+            XCTAssertThrowsError(try addedLines(malformed))
+        }
+        XCTAssertThrowsError(try Options(["--git-diff-lines", "--git-diff-base=-c"]))
+        XCTAssertThrowsError(try Options(["--git-diff-base", "A", "--git-diff-base", "B"]))
+        let parsed = try Options(["--git-diff-lines", "--git-diff-base", "master"])
+        XCTAssertTrue(parsed.args.flags.contains(.diff))
+        XCTAssertEqual(parsed.args.values[.base], ["master"])
+    }
+}
