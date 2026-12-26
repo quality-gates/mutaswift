@@ -1,54 +1,103 @@
 # mutaswift
 
-Find gaps in a Swift package's tests by changing one expression at a time. A surviving edit points to a behavior worth checking. Some changes are equivalent, so inspect the replacement before adding a test.
+Find the changes your Swift tests would miss. For example, if a bitmask changes from `flags & 3` to `flags & 2` and the tests still pass, mutaswift shows you the file, line and replacement.
 
-## First run
+mutaswift runs **SwiftPM packages** with XCTest or Swift Testing. Version 0.1.0 targets macOS 14 or later and requires Xcode with Swift 6. Standalone Xcode projects are unsupported. Linux is unverified.
 
-Use Swift 6 with the matching toolchain host libraries. Tested on macOS 26.7.3 with Apple Swift 6.4.4 and Xcode's XCTest runner. The package targets macOS 14 or later. Set `SWIFT_HOST_LIB` if the SwiftSyntax, SwiftOperators and SwiftParser modules live elsewhere. Linux remains unverified.
+## Try it on a sample package
+
+Start in a directory where you want to clone the repository. Build with the same Xcode toolchain you’ll use to run the tests. Only test packages you trust. Their manifests, plugins and tests run with your account’s permissions.
 
 ```sh
+git clone --branch v0.1.0 --depth 1 https://github.com/quality-gates/mutaswift.git
+cd mutaswift
 swift build -c release
 M="$PWD/.build/release/mutaswift"
 "$M" --coverage --quiet Benchmarks/Fixture
-"$M" --exhaustive --dry-run Benchmarks/Fixture
-"$M" --coverage --min-msi 60 --min-covered-msi 80 --json .
 ```
 
-On the bundled Pricing fixture, the first run should report 29 kills and two survivors. Use `--help` for all options. Run only trusted packages. The manifest, plugins and tests execute with your account's permissions.
+The bundled [Pricing package](Benchmarks/Fixture) produces this report.
 
-## Investigate a survivor
+```text
+Sources/Pricing/Pricing.swift:6:19 survived integer.increment → "1"
+Sources/Pricing/Pricing.swift:21:20 survived integer.decrement → "2"
+31 total, 29 killed, 2 survived, 0 uncovered, 0 invalid, 0 timed out
+MSI 93.55%, covered MSI 93.55%
+```
 
-1. Run `"$M" --coverage --json /path/to/package`. Each result contains an outcome, relative path, one-based line and column, half-open UTF-8 byte range, replacement, kind and ID.
-2. Pass the JSON mutation ID to `--run-mutant-id` on the same checkout with the same catalog. IDs include offsets and can change when code moves.
-3. Add an assertion that distinguishes the replacement from the original, then replay. If an edit is equivalent, suppress its kind directly above the expression with a comment such as `// mutator-disable-next-line integer.*`. Omitting kinds suppresses the entire next line.
+A **mutant** is one change to the source. A test that fails because of the change **kills** that mutant. If the tests pass, it **survives**.
 
-Use `--include Sources/MyLibrary`, `--exclude`, `--enable 'integer.*'` and `--disable` to narrow the plan. Git mode selects edits starting on tracked lines added or modified since the merge base. Specify the base explicitly in local repositories, for example `--git-diff-lines --git-diff-base main`. The fallback is origin/HEAD and then master.
+Look at [line 21](Benchmarks/Fixture/Sources/Pricing/Pricing.swift#L21). The [test](Benchmarks/Fixture/Tests/PricingTests/PricingTests.swift) passes in `6`. Both `6 & 3` and `6 & 2` give `2`. Add this assertion to `testOffer()` and rerun the last command. The second survivor disappears because only the original mask keeps the low bit.
 
-## CI policy
+```swift
+XCTAssertEqual(priority(flags: 1), 1)
+```
 
-* MSI divides kills by every selected edit. Covered MSI removes only unexecuted edits from that denominator. Both retain invalid edits and timeouts. JSON scores are fractions and thresholds use percentages. Covered MSI is zero without tracing. A positive covered threshold or `--per-test` enables tracing.
-* `--fail-on-escaped` rejects survivors. Save current survivors with `--update-baseline --baseline known.json` and check subsequent runs with `--baseline known.json`. Matching includes source text and location. Use the same scope on updates since each update replaces the snapshot.
-* `--logger-github` annotates survivors in text mode. `--logger-gitlab` and `--logger-summary-json` write mutaswift-gitlab.json and mutaswift-summary.json in the package root. Reports and baselines may contain source code.
-* Exit 0 means success, 3 means a usage or execution error and 4 means a failed gate or empty run. Use `--ignore-msi-with-no-mutations` for empty diffs.
+## Check your own package
 
-## Execution model
+Keep the same shell and set `P` to the directory containing your package’s `Package.swift`. Start with a passing suite. The first command below lists proposed edits without running the package. The second runs the tests and prints survivors and totals.
 
-SwiftSyntax parses non-hidden Swift files under Sources and folds standard operators. The catalog includes comparisons, shortcut logic, optional fallback, arithmetic, overflow, bitwise operations, shifts, assignments, unary operators, conditions, ternaries, loop predicates, optional try, literals, collections, case conversion, extrema and call removal. `--exhaustive` adds alternatives for comparisons, arithmetic, bitwise operations and integer constants. It still uses syntax and cannot enumerate every semantic fault.
+```sh
+P=/path/to/your/package
+"$M" --dry-run "$P"
+"$M" --coverage --quiet "$P"
+```
 
-A temporary copy excludes hidden top-level entries, including .build and .git. The runner checks the unchanged suite, compiles up to 128 edits together and checks the inactive version. Each test process activates one edit. A failed build or inactive suite triggers recursive splitting until the offending edit can be recorded as invalid. Tracing records evaluated expressions in the inactive run. Uncovered edits skip execution. Test failures and recognized crash signals count as kills. A launcher failure without evidence of execution aborts the run.
+| Task | Options to add |
+| --- | --- |
+| Check one target directory | `--include Sources/MyLibrary/` |
+| Check tracked changes since the merge base with main | `--git-diff-lines --git-diff-base main` |
+| Try more comparisons, arithmetic, bitwise operations and integer constants | `--exhaustive` |
+| Focus on integer literals | `--enable 'integer.*'` |
+| Skip a directory or operator | `--exclude Sources/Generated/` or `--disable comparison` |
+| Run tests that share files or ports sequentially | `--jobs 1` |
 
-The default is four workers with a ten-second timeout per test command. Use `--jobs 1` for tests that share files, ports or external state. Workers share a scratch package. Use `--batch-size 1` to diagnose interactions or compiler difficulty. macOS builds use SwiftPM's native backend and reuse modules under ~/Library/Caches/mutaswift. This backend is deprecated and requires a toolchain that still supports it.
+Path filters match package-relative prefixes. Git mode selects edits whose first line changed. The default base is `origin/HEAD`, falling back to `master`. Run `"$M" --help` for all options.
 
-On macOS a conventional XCTest package runs its test bundles directly. `--per-test` profiles individual cases in a single bundle and falls back to the suite when a mapping is unavailable. Prefer full suites for order-dependent tests. A literal `import Testing` in Tests selects SwiftPM's test runner. Custom imports and layouts can evade detection.
+### Replay a survivor
 
-This is a SwiftPM port of mutago's mutation workflow. It does not implement Xcode projects, custom test commands, YAML configuration or every mutago flag. Hidden inputs, sibling dependencies and packages with custom target paths may require adaptation. Source discovery does not resolve target membership or conditional compilation. Overloads, type inference and compiler restrictions can invalidate edits. Inactive checks cannot prove semantic equivalence.
+Use `"$M" --coverage --json "$P"` to get the ID at `results[].mutation.id`. Each record also includes the outcome, relative path, one-based line and column, half-open UTF-8 byte range, replacement and operator kind.
 
-## Verification
+Copy the ID into `"$M" --coverage --run-mutant-id 'ID' "$P"`. Use the same catalog, including `--exhaustive` if applicable. IDs include offsets and can change when source moves.
 
-Run `make verify` with Python 3.9+ and a sibling messwift release build, or set `MESSWIFT` to its path. See the [production report](Evidence/verification.md) and the [reproducible tool comparison](Benchmarks/comparison.md).
+Some edits behave exactly like the original. Inspect the replacement before adding a test. To suppress one kind, place `// mutator-disable-next-line integer.*` directly above the expression. Omitting the pattern suppresses all edits on the next line.
 
-### Acceptance and negative tests
+## Set a CI policy
 
-Run `make uat` on macOS with Xcode, Git and Python 3.9+ with assertions enabled. This builds the release CLI and exercises disposable packages, including a mixed XCTest and Swift Testing suite. The checks cover invalid inputs, Git selection, invalid edits in a batch, timeouts, baseline preservation, reporting and policy exits.
+```sh
+"$M" --coverage --min-msi 60 --min-covered-msi 80 --json "$P"
+```
 
-The final check applies each of the 58 expanded Pricing edits to a fresh copy of the original source bytes, rebuilds the package incrementally and runs all four XCTest cases without instrumentation. It compares each verdict to the batched result. This checks the edits the tool proposes on Pricing. It cannot detect a missing operator or validate other packages.
+The **mutation score indicator (MSI)** is the percentage of selected mutants killed. Covered MSI excludes edits that never ran. Both scores count invalid edits and timeouts in the denominator. JSON expresses scores as fractions. Thresholds use percentages. Covered MSI is zero without tracing. A positive covered threshold or `--per-test` enables tracing.
+
+* To reject every survivor, use `--fail-on-escaped`.
+* To reject only new survivors, save a snapshot with `--update-baseline --baseline known.json`. Check later runs with `--baseline known.json`. Matching includes the original source and location. Each update replaces the snapshot, so use the same scope.
+* Use `--logger-github` in text mode for GitHub annotations. `--logger-gitlab` writes `mutaswift-gitlab.json` and `--logger-summary-json` writes `mutaswift-summary.json` in the package root. Reports and snapshots can contain source code.
+
+Exit code `0` means success. Code `3` means a usage or execution error. Code `4` means a failed gate or an empty selection. Use `--ignore-msi-with-no-mutations` for empty diffs.
+
+## How it works
+
+SwiftSyntax parses non-hidden Swift files under `Sources`. The default catalog covers comparisons, short-circuit logic, optional fallback, arithmetic, overflow, bitwise operations, shifts, assignments, unary operators, conditions, ternaries, loop predicates, optional try, literals, collections, case conversion, extrema and call removal.
+
+1. mutaswift copies the package into a temporary directory, excluding hidden top-level entries such as `.build` and `.git`. It checks the unchanged suite.
+2. It compiles up to 128 edits together and runs the suite with every edit inactive. Coverage tracing records which expressions ran. If compilation or the inactive suite fails, mutaswift splits the batch to isolate invalid edits.
+3. Each test process activates one edit. With tracing enabled, unexecuted edits are marked uncovered and skipped. Test failures and recognized crash signals count as kills. A launcher failure without evidence of execution aborts the run.
+
+Four workers share the scratch package by default. The timeout is ten seconds per test command. Use `--batch-size 1` to investigate compiler issues or interactions between edits.
+
+### Compatibility and limits
+
+* The build uses the toolchain’s SwiftSyntax, SwiftOperators and SwiftParser libraries. Set `SWIFT_HOST_LIB` to their directory if needed. The macOS runner uses SwiftPM’s deprecated native backend and caches compiler modules under `~/Library/Caches/mutaswift`. Tested with Apple Swift 6.4.4 on macOS 26.7.3.
+* On macOS, conventional XCTest packages run directly through XCTest. With one bundle, `--per-test` profiles individual cases and falls back to the suite when a mapping is unavailable. Prefer full suites for order-dependent tests. A literal `import Testing` under `Tests` selects the SwiftPM test runner. Custom imports or layouts can evade detection.
+* Hidden inputs, sibling dependencies and custom target paths may require changes. Discovery does not resolve target membership or conditional compilation. Overloads and type inference can invalidate edits. Passing inactive tests cannot prove semantic equivalence.
+* mutaswift ports the [mutago](https://github.com/quality-gates/mutago) workflow to SwiftPM. Custom test commands, YAML configuration and some mutago flags are outside this release.
+
+## Verify the tool
+
+From a clean checkout on macOS, use Xcode, Git and Python 3.9+ with assertions enabled.
+
+* `make uat` exercises disposable packages, including a mixed XCTest and Swift Testing suite. It checks invalid inputs, Git selection, batch recovery, timeouts, baselines, reporting and CI gates. It also compares all 58 expanded Pricing outcomes with separate SwiftPM builds of the actual edits.
+* `make verify` runs the unit tests, integration checks, [messwift](https://github.com/quality-gates/messwift) and mutation testing on mutaswift itself. Build messwift in a sibling checkout or set `MESSWIFT` to the executable path.
+
+See the [production scores](Evidence/verification.md) and [tool comparison](Benchmarks/comparison.md). The comparison measures one sample package on one machine.
