@@ -10,6 +10,7 @@ struct UsageError: Error, CustomStringConvertible {
 
 enum Flag: String {
     case perTest = "--per-test"
+    case extended = "--extended"
     case exhaustive = "--exhaustive"
     case version = "--version"
     case help = "--help"
@@ -87,6 +88,7 @@ struct Options {
     static let usage = """
     Usage: mutaswift [options] [package-directory]
       --per-test                 Profile individual macOS XCTest cases and select covering tests
+      --extended                 Add Swift-specific source edits with individual builds
       --exhaustive               Expand comparisons, arithmetic, bitwise and integer constants
       --dry-run                  List selected edits as JSON without running tests
       --coverage                 Track unexecuted edits separately
@@ -97,7 +99,7 @@ struct Options {
       --include PATH | --exclude PATH   Filter by package-relative path prefix
       --git-diff-lines           Restrict to tracked lines changed since the merge base
       --git-diff-base REF        Compare against REF (default origin/HEAD or master)
-      --run-mutant-id ID         Select one edit using its JSON id
+      --run-mutant-id ID         Replay a JSON id (repeat for distinct edits)
       --limit N                  Run the first N selected edits
       --min-msi PERCENT          Require this score across all edits
       --min-covered-msi PERCENT  Require this score over covered edits
@@ -124,6 +126,7 @@ struct Options {
     private let limit: Int
 
     var perTest: Bool { args.flags.contains(.perTest) }
+    var extended: Bool { args.flags.contains(.extended) }
     var exhaustive: Bool { args.flags.contains(.exhaustive) }
     var version: Bool { args.flags.contains(.version) }
     var help: Bool { args.flags.contains(.help) }
@@ -149,13 +152,15 @@ struct Options {
     }
 
     private func replay(_ ids: [String], in selected: some Sequence<Mutation>) throws -> [Mutation] {
-        guard ids.count == 1, let match = selected.first(where: { $0.id == ids.first }) else {
-            throw UsageError("Expected a single matching mutant ID")
+        let requested = Set(ids)
+        let matches = selected.filter { requested.contains($0.id) }
+        guard ids.count == requested.count, matches.count == requested.count else {
+            throw UsageError("Expected distinct matching mutant IDs")
         }
         if args.flags.contains(.diff) || args.flags.contains(.update) {
-            throw UsageError("Single-mutant runs cannot filter a diff or update baselines")
+            throw UsageError("Replay runs cannot filter a diff or update baselines")
         }
-        return [match]
+        return matches
     }
 
     func select(_ mutations: [Mutation]) throws -> [Mutation] {

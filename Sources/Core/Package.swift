@@ -35,8 +35,8 @@ struct Project {
         try String(contentsOf: local(path), encoding: .utf8)
     }
 
-    func mutations(exhaustive: Bool = false) throws -> [Mutation] {
-        try swiftFiles(in: "Sources").flatMap { try discover(read($0), path: $0, exhaustive: exhaustive) }
+    func mutations(exhaustive: Bool = false, extended: Bool = false) throws -> [Mutation] {
+        try swiftFiles(in: "Sources").flatMap { try discover(read($0), path: $0, exhaustive: exhaustive, extended: extended) }
     }
 
     func isolated<T>(_ body: (Project) throws -> T) throws -> T {

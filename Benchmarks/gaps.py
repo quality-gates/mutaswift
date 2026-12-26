@@ -1,13 +1,17 @@
-"""Check the Swift examples in gaps.md against both discovery modes."""
+"""Check the Swift examples in gaps.md against all catalogs, optionally running SwiftPM tests."""
+import argparse
 import json
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
-CLI = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / ".build/release/mutaswift"
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("cli", type=Path, nargs="?", default=ROOT / ".build/release/mutaswift")
+parser.add_argument("--execute", action="store_true")
+args = parser.parse_args()
+CLI = args.cli.resolve()
 
 
 class Case(NamedTuple):
@@ -34,16 +38,16 @@ def examples():
 
 
 def check_plan(folder, pairs, flags):
-    source = folder / "Sources/Examples.swift"
+    source = folder / "Sources/Pricing/Examples.swift"
     lines = [pair.function(i, pair.before) for i, pair in enumerate(pairs)]
-    source.write_text("\n".join(lines) + "\n")
+    source.write_text("\n".join(lines) + "\nimport Foundation\n")
     offsets = {}
     pos = 0
     for i, line in enumerate(lines):
         offsets[i + 1] = pos
         pos += len(line.encode()) + 1
     edits = json.loads(subprocess.check_output([CLI, "--dry-run", *flags], cwd=folder))
-    found = set()
+    found = {}
     for edit in edits:
         i = edit["line"] - 1
         row = lines[i].encode()
@@ -53,10 +57,12 @@ def check_plan(folder, pairs, flags):
             raise ValueError(edit)
         changed = row[:a] + edit["replacement"].encode() + row[b:]
         if changed.decode() == pairs[i].function(i, pairs[i].after):
-            found.add(i)
-    if found != {0, 1}:
-        raise ValueError("Unexpected matches or missing controls", [pairs[i] for i in found ^ {0, 1}])
-    print(flags or "default", len(edits), "edits, both controls found, no exact matches in list")
+            found[i] = edit["id"]
+    expected = set(range(len(pairs))) if "--extended" in flags else {0, 1}
+    if set(found) != expected:
+        raise ValueError("Unexpected matches or missing edits", [pairs[i] for i in set(found) ^ expected])
+    print(flags or "default", len(edits), "edits, both controls found,", len(found) - 2, "matches", flush=True)
+    return [found[i] for i in sorted(found) if i >= 2]
 
 
 def check_behavior(folder, pairs):
@@ -82,13 +88,45 @@ def check_behavior(folder, pairs):
     print(len(pairs) - 2, "examples plus two controls compiled and changed output")
 
 
+    return values[::2]
+
+
+def execute(folder, pairs, ids, expected):
+    tests = folder / "Tests/PricingTests"
+    tests.mkdir(parents=True)
+    source = folder / "Sources/Pricing/Examples.swift"
+    swift = ["import XCTest", "@testable import Pricing", "final class Checks: XCTestCase {"]
+    with source.open("a") as output:
+        for i, case in enumerate(pairs):
+            mode = "async " if case.asynchronous else ""
+            wait = "await " if case.asynchronous else ""
+            print(f"func value{i}() {mode}-> String {{ String(reflecting: {wait}f{i}()) }}", file=output)
+            literal = json.dumps(expected[i], ensure_ascii=False)
+            swift.append(f"func test{i}() {mode}{{ let s = {wait}value{i}(); XCTAssertEqual(s, {literal}) }}")
+    (tests / "Checks.swift").write_text("\n".join(swift + ["}"]))
+    original = source.read_bytes()
+    replay = [word for mid in ids for word in ("--run-mutant-id", mid)]
+    result = json.loads(subprocess.check_output(
+        [CLI, "--extended", "--json", *replay], cwd=folder, timeout=1800))
+    outcomes = {r["mutation"]["id"]: r["outcome"] for r in result["results"]}
+    if source.read_bytes() != original or outcomes != dict.fromkeys(ids, "killed"):
+        raise ValueError("Replay mismatch", [(i, outcomes.get(mid)) for i, mid in enumerate(ids, 1)
+                                             if outcomes.get(mid) != "killed"])
+    print(len(ids), "edits killed by SwiftPM tests")
+
+
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
-    (root / "Sources").mkdir()
-    (root / "Package.swift").touch()
+    (root / "Sources/Pricing").mkdir(parents=True)
+    manifest = (ROOT / "Benchmarks/Fixture/Package.swift").read_text()
+    (root / "Package.swift").write_text(manifest.replace("targets: [", "platforms: [.macOS(.v14)], targets: ["))
     cases = [Case("return true", "return false"), Case("return 2 + 3", "return 2 - 3"), *examples()]
     if len(cases) != 180 or len(cases) != len(set(cases)):
         raise ValueError("Missing or duplicate examples")
     check_plan(root, cases, [])
     check_plan(root, cases, ["--exhaustive"])
-    check_behavior(root, cases)
+    selected = check_plan(root, cases, ["--extended"])
+    check_plan(root, cases, ["--extended", "--exhaustive"])
+    results = check_behavior(root, cases)
+    if args.execute:
+        execute(root, cases, selected, results)

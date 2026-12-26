@@ -3,7 +3,7 @@ import Foundation
 public func main(_ args: [String]) throws -> Int32 {
     let options = try Options(args)
     if options.version {
-        FileHandle.standardOutput.write(Data("mutaswift 0.1.1\n".utf8))
+        FileHandle.standardOutput.write(Data("mutaswift 0.1.2\n".utf8))
         return 0
     }
     if options.help {
@@ -15,7 +15,7 @@ public func main(_ args: [String]) throws -> Int32 {
         throw Failure("Expected a Swift package at " + options.package)
     }
     let project = Project(root: URL(fileURLWithPath: FileManager.default.currentDirectoryPath))
-    let edits = try options.select(project.mutations(exhaustive: options.exhaustive))
+    let edits = try options.select(project.mutations(exhaustive: options.exhaustive, extended: options.extended))
     if options.dryRun {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]

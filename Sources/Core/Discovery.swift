@@ -6,12 +6,23 @@ enum DiscoveryError: Error {
     case invalidSyntax(String)
 }
 
-func discover(_ source: String, path: String, exhaustive: Bool = false) throws -> [Mutation] {
+func discover(_ source: String, path: String, exhaustive: Bool = false, extended: Bool = false) throws -> [Mutation] {
     let file = Parser.parse(source: source)
     guard !file.hasError else { throw DiscoveryError.invalidSyntax(path) }
     let tree = OperatorTable.standardOperators.foldAll(file) { _ in }
     let visitor = Discovery(path: path, tree: tree, exhaustive: exhaustive)
     visitor.walk(tree)
+    if extended {
+        let rules: [ExtendedVisitor] = [
+            FlowVisitor(path: path, tree: tree), LibraryVisitor(path: path, tree: tree),
+            BindingVisitor(path: path, tree: tree), EffectVisitor(path: path, tree: tree)
+        ]
+        var seen = Set(visitor.mutations.map { Patch($0) })
+        for rule in rules {
+            rule.walk(tree)
+            visitor.mutations += rule.changes.filter { seen.insert(Patch($0)).inserted }
+        }
+    }
     guard source.contains("mutator-disable-next-line") else { return visitor.mutations }
     return applyDirectives(visitor.mutations, tree: tree, locations: visitor.locations)
 }

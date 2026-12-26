@@ -75,9 +75,19 @@ struct Runner {
         let suite = Suite(commands: try project.testCommands(), timeout: options.timeout)
         try suite.baseline()
         let edits = mutations.enumerated().map { Edit(id: $0.offset, mutation: $0.element) }
-        return try stride(from: 0, to: edits.count, by: options.batchSize).flatMap {
-            try batch(Array(edits[$0...].prefix(options.batchSize)), suite)
+        var remaining = edits[...]
+        var rows = [ResultRow]()
+        while let next = remaining.first {
+            if next.mutation.kind.hasPrefix("extended.") {
+                rows.append(try individual(next, suite))
+                remaining = remaining.dropFirst()
+            } else {
+                let group = remaining.prefix(options.batchSize).prefix { !$0.mutation.kind.hasPrefix("extended.") }
+                rows += try batch(Array(group), suite)
+                remaining = remaining.dropFirst(group.count)
+            }
         }
+        return rows
     }
 
     func batch(_ edits: [Edit], _ suite: Suite) throws -> [ResultRow] {
@@ -87,6 +97,20 @@ struct Runner {
         var left = try batch(Array(edits.prefix(middle)), suite)
         left.append(contentsOf: try batch(Array(edits.dropFirst(middle)), suite))
         return left
+    }
+
+    private func individual(_ edit: Edit, _ suite: Suite) throws -> ResultRow {
+        let site = edit.mutation
+        let file = try project.local(site.path)
+        let original = try Data(contentsOf: file)
+        var data = original
+        data.replaceSubrange(site.start..<site.end, with: site.replacement.utf8)
+        try data.write(to: file, options: .atomic)
+        let result = try build()
+        guard let status = result.status else { throw Failure("Build timed out") }
+        let outcome = try status == 0 ? suite.outcome(edit.id) : Outcome.invalid
+        try original.write(to: file, options: .atomic)
+        return ResultRow(mutation: site, outcome: outcome)
     }
 
     private func attempt(_ edits: [Edit], _ suite: Suite) throws -> [ResultRow]? {

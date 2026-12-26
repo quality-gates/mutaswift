@@ -206,6 +206,10 @@ extension PolicyTests {
         XCTAssertEqual(mutation.id, "Example.swift@0-1:arithmetic:YSUKYg==")
         let replay = ["--run-mutant-id", mutation.id]
         XCTAssertEqual(try Options(replay).select([edit("B"),mutation]), [mutation])
+        let other = edit("B")
+        let multiple = try Options(replay + ["--run-mutant-id", other.id])
+        XCTAssertEqual(try multiple.select([other, mutation]), [other, mutation])
+        XCTAssertThrowsError(try multiple.select([mutation]))
         for args in [replay + replay,replay + ["--update-baseline"],replay + ["--git-diff-lines"]] {
             XCTAssertThrowsError(try Options(args).select([mutation]))
         }
