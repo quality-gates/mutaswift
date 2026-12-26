@@ -46,6 +46,8 @@ final class SelectionTests: XCTestCase {
         """
         XCTAssertEqual(try Array(addedLines(patch)), [1, 2, 19])
         XCTAssertTrue(try addedLines("").isEmpty)
+        let crlf = "@@ -1 +1 @@\n-a\r\n+b\r\n@@ -5 +5 @@\n-c\r\n+d\r\n"
+        XCTAssertEqual(try Array(addedLines(crlf)), [1, 5])
         for malformed in ["@@ a", "@@ -1 -1 @@", "@@ -1 +a @@", "@@ -1 +2,X @@",
                           "@@ -1 +-1 @@", "@@ -1 +2,-1 @@", "@@ -1 +2,\(Int.max) @@"] {
             XCTAssertThrowsError(try addedLines(malformed))

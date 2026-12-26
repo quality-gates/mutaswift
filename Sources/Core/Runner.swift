@@ -26,7 +26,12 @@ struct Suite: Sendable {
         for command in commands {
             let run = try command.run(timeout, env: ["MUTASWIFT_ID": String(id)])
             guard let status = run.status else { return .timeout }
-            if run.signaled, [SIGILL, SIGTRAP, SIGABRT, SIGFPE, SIGBUS, SIGSEGV].contains(status) { return .killed }
+            if run.signaled {
+                guard [SIGILL, SIGTRAP, SIGABRT, SIGFPE, SIGBUS, SIGSEGV].contains(status) else {
+                    throw Failure("Test process interrupted by signal \(status)")
+                }
+                return .killed
+            }
             guard executed(run.output) else {
                 throw Failure("Missing test results for mutant \(id) (exit \(status))")
             }

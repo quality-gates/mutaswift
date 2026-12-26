@@ -57,6 +57,7 @@ final class RunnerTests: XCTestCase {
     }
 
     func testLauncherFailuresAndTimeouts() throws {
+        XCTAssertThrowsError(try suite("echo Executed 1 test; kill -TERM $$").outcome(3))
         XCTAssertThrowsError(try suite("exit 127").outcome(3))
         XCTAssertThrowsError(try suite("echo Executed 0 tests").outcome(3))
         XCTAssertThrowsError(try suite("echo Executed 1 test; exit 1").baseline())

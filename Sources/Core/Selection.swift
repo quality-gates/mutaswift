@@ -23,7 +23,7 @@ func applyDirectives(_ edits: [Mutation], tree: Syntax, locations: SourceLocatio
 
 func addedLines(_ patch: String) throws -> IndexSet {
     var lines = IndexSet()
-    for line in patch.split(separator: "\n") where line.hasPrefix("@@ ") {
+    for line in patch.split(whereSeparator: \.isNewline) where line.hasPrefix("@@ ") {
         let fields = line.split(separator: " ")
         guard fields.count >= 4, fields[2].first == "+" else { throw Failure("Invalid git hunk header") }
         let range = fields[2].dropFirst().split(separator: ",")
