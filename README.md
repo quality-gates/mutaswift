@@ -121,6 +121,8 @@ From a clean checkout on macOS, use Xcode, Git and Python 3.9+ with assertions e
 
 See the [production scores](Evidence/verification.md) and [tool comparison](Benchmarks/comparison.md). The comparison measures one sample package on one machine.
 
+The [Swift mutation inventory](Benchmarks/gaps.md) lists 178 example edits that v0.1.1 misses, with a script to check them against both discovery modes.
+
 ## License
 
 mutaswift is available under the [MIT License](LICENSE).
