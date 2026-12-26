@@ -1,0 +1,12 @@
+MESSWIFT ?= ../messwift/.build/release/messwift
+M = .build/release/mutaswift
+
+.PHONY: verify
+verify:
+	swift test
+	swift build -c release
+	"$(MESSWIFT)" Sources text unusedcode,design,codesize
+	python3 Scripts/integration.py
+	$(M) --dry-run > .build/plan.json
+	$(M) --coverage --min-msi 60 --min-covered-msi 80 --json > .build/self.json
+	python3 Scripts/check.py .build/plan.json .build/self.json
