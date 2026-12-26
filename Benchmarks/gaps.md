@@ -1,10 +1,17 @@
-# Swift mutations missing from v0.1.1
+# 178 Swift mutations in the extended catalog
 
-I checked 178 edits against [v0.1.1 discovery](../Sources/Core/Discovery.swift). Start with range boundaries, wrapping assignments and labeled collection methods. They have small, local edits. Call deletion, enum substitutions and actor state changes need more context to avoid invalid mutants.
+Version 0.1.2 adds `--extended`. It generates all 178 edits missing from v0.1.1 in this survey. Several examples exercise the same rule. A changed result establishes a difference for the supplied input only.
 
 Each example shows a Swift function body. Replace the marked «fragment» with the text on the right. ∅ means delete. The examples use small inputs that expose the difference. Some edits require types or control flow that a syntax visitor alone cannot guarantee.
 
-Run `swift build -c release` and `python3 Benchmarks/gaps.py` from the repository root. The check compares exact UTF-8 edits from default and exhaustive discovery, including two known matches. It also compiles the original and changed functions together in Swift 6 mode and compares their printed results across five runs. A different edit might have the same effect. These are concrete gaps, not counts of independent faults or a claim that every possible Swift mutation is enumerable.
+Run `swift build -c release` and `python3 Benchmarks/gaps.py --execute` from the repository root. The script applies each edit by UTF-8 offset, checks the complete changed function and checks two positive controls. It compiles both versions in Swift 6 mode and compares results over five runs. Finally, it creates XCTest assertions from the original results and replays the 178 IDs through SwiftPM. Omit `--execute` to skip replay.
+
+| Catalog | Total edits including controls | Exact examples matched | Controls matched |
+| --- | ---: | ---: | ---: |
+| Default | 878 | 0 | 2 |
+| `--exhaustive` | 1,815 | 0 | 2 |
+| `--extended` | 1,889 | 178 | 2 |
+| Both flags | 2,822 | 178 | 2 |
 
 The v0.1.1 run produced 878 default edits and 1,815 exhaustive edits across the examples and controls. Both plans found both controls. Neither plan contained any listed edit. All original and changed functions compiled and produced different results on the supplied inputs.
 
@@ -221,7 +228,9 @@ The v0.1.1 run produced 878 default edits and 1,815 exhaustive edits across the 
 - `actor A { var x = 2; func add() { x += 1 } }; let a = A(); «await a.add()»; return await a.x` → `()`
 - `actor A { var x = 2; func add() { x += 1 } }; let a = A(); «await a.add()»; return await a.x` → `await a.add(); await a.add()`
 
-## Further candidates that need separate checks
+## Further candidates
+
+See [16 follow-up experiments](areas.md) for one compiled example per area.
 
 These ideas came from reading the visitor and comparing language constructs. They are outside the 178 compiled pairs. Some require a separate build, a controlled scheduler or framework fixtures.
 

@@ -17,9 +17,9 @@ with tempfile.TemporaryDirectory() as tmp:
     package = Path(tmp) / 'Pricing'
     shutil.copytree(fixture, package, ignore=shutil.ignore_patterns('.build'))
     report = json.loads(subprocess.check_output(
-        [binary, '--coverage', '--exhaustive', '--json', package]))
-    plan = json.loads(subprocess.check_output([binary, '--dry-run', '--exhaustive', fixture]))
-    assert len(plan) == len({m['id'] for m in plan}) == 58
+        [binary, '--coverage', '--exhaustive', '--extended', '--json', package]))
+    plan = json.loads(subprocess.check_output([binary, '--dry-run', '--exhaustive', '--extended', fixture]))
+    assert len(plan) == len({m['id'] for m in plan}) == 78
     assert [r['mutation'] for r in report['results']] == plan
     source = package / 'Sources/Pricing/Pricing.swift'
     original = source.read_bytes()
@@ -49,4 +49,4 @@ with tempfile.TemporaryDirectory() as tmp:
             errors.append((m['line'], m['kind'], m['replacement'], actual, row['outcome']))
             print(errors[-1], flush=True)
     assert not errors, errors
-    print('58/58 instrumented outcomes match individual SwiftPM builds')
+    print('78/78 CLI outcomes match individual SwiftPM builds')

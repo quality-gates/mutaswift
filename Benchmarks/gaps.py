@@ -109,7 +109,7 @@ def execute(folder, pairs, ids, expected):
     result = json.loads(subprocess.check_output(
         [CLI, "--extended", "--json", *replay], cwd=folder, timeout=1800))
     outcomes = {r["mutation"]["id"]: r["outcome"] for r in result["results"]}
-    if source.read_bytes() != original or outcomes != dict.fromkeys(ids, "killed"):
+    if len(result["results"]) != len(set(ids)) or source.read_bytes() != original or outcomes != dict.fromkeys(ids, "killed"):
         raise ValueError("Replay mismatch", [(i, outcomes.get(mid)) for i, mid in enumerate(ids, 1)
                                              if outcomes.get(mid) != "killed"])
     print(len(ids), "edits killed by SwiftPM tests")

@@ -41,6 +41,32 @@ class Acceptance(unittest.TestCase):
             return
         return json.loads(result.stdout)
 
+    def test_extended_selection(self):
+        self.source.write_text('func enabled() -> Bool { var x=0; do { defer { x += 1 }; x += 2 }; return x == 3 }')
+        args = ['--extended', '--enable', 'extended.defer.*', '--enable', 'extended.comparison.false']
+        plan = self.cli('--dry-run', *args)
+        self.assertEqual(len(plan), 3)
+        ids = [row['id'] for row in reversed(plan)]
+        replay = [arg for mid in ids for arg in ('--run-mutant-id', mid)]
+        self.cli('--dry-run', *replay, code=3)
+        self.cli('--dry-run', *args, *replay, '--run-mutant-id', ids[0], code=3)
+        for flag in ('--coverage', '--per-test'):
+            rows = self.cli(*args, *replay, flag)['results']
+            self.assertEqual([row['mutation'] for row in rows], plan)
+            self.assertEqual({r['mutation']['kind']: r['outcome'] for r in rows},
+                             {'extended.defer.remove': 'killed', 'extended.defer.eager': 'survived',
+                              'extended.comparison.false': 'killed'})
+
+    def test_extended_invalid(self):
+        self.source.write_text('func enabled() -> Bool { var x=false; x=true; return x }')
+        rows = self.cli('--extended', '--enable', 'extended.operator')['results']
+        self.assertEqual([r['outcome'] for r in rows], ['invalid'])
+
+    def test_extended_timeout(self):
+        self.source.write_text('func enabled() -> Bool { while true { break }; return true }')
+        rows = self.cli('--extended', '--enable', 'extended.break.remove', '--timeout', '1')['results']
+        self.assertEqual([r['outcome'] for r in rows], ['timeout'])
+
     def test_usage_errors(self):
         for option in ('--jobs=0', '--timeout=NaN', '--timeout=inf', '--min-msi=101',
                        '--unknown', '--jobs=2.5', '--limit=0', '--min-covered-msi=-5',

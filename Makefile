@@ -17,3 +17,5 @@ uat:
 	python3 Scripts/acceptance.py
 	python3 Scripts/integration.py
 	python3 Scripts/differential.py
+	python3 Benchmarks/gaps.py --execute
+	python3 Benchmarks/areas.py

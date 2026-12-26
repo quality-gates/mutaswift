@@ -24,7 +24,7 @@ From a Swift package directory, run `mutaswift --coverage --quiet`. Only test pa
 Clone the example into a new directory. If you installed with Homebrew, the following commands use that installation. Otherwise they build the CLI from the checkout.
 
 ```sh
-git clone --branch v0.1.1 --depth 1 https://github.com/quality-gates/mutaswift.git
+git clone --branch v0.1.2 --depth 1 https://github.com/quality-gates/mutaswift.git
 cd mutaswift
 if command -v mutaswift >/dev/null; then
     M=mutaswift
@@ -66,6 +66,8 @@ P=/path/to/your/package
 | --- | --- |
 | Check one target directory | `--include Sources/MyLibrary/` |
 | Check tracked changes since the merge base with main | `--git-diff-lines --git-diff-base main` |
+| Add control flow, optionals, calls, closures, properties and concurrency edits | `--extended` |
+| Preview only the new edits | `--dry-run --extended --enable 'extended.*'` |
 | Try more comparisons, arithmetic, bitwise operations and integer constants | `--exhaustive` |
 | Focus on integer literals | `--enable 'integer.*'` |
 | Skip a directory or operator | `--exclude Sources/Generated/` or `--disable comparison` |
@@ -77,7 +79,7 @@ Path filters match package-relative prefixes. Git mode selects edits whose first
 
 Use `"$M" --coverage --json "$P"` to get the ID at `results[].mutation.id`. Each record also includes the outcome, relative path, one-based line and column, half-open UTF-8 byte range, replacement and operator kind.
 
-Copy the ID into `"$M" --coverage --run-mutant-id 'ID' "$P"`. Use the same catalog, including `--exhaustive` if applicable. IDs include offsets and can change when source moves.
+Copy the ID into `"$M" --coverage --run-mutant-id 'ID' "$P"`. Repeat `--run-mutant-id` for distinct IDs. Results follow discovery order. Use the same catalog flags, including `--extended` or `--exhaustive` if applicable. IDs include offsets and can change when source moves.
 
 Some edits behave exactly like the original. Inspect the replacement before adding a test. To suppress one kind, place `// mutator-disable-next-line integer.*` directly above the expression. Omitting the pattern suppresses all edits on the next line.
 
@@ -103,6 +105,8 @@ SwiftSyntax parses non-hidden Swift files under `Sources`. The default catalog c
 2. It compiles up to 128 edits together and runs the suite with every edit inactive. Coverage tracing records which expressions ran. If compilation or the inactive suite fails, mutaswift splits the batch to isolate invalid edits.
 3. Each test process activates one edit. With tracing enabled, unexecuted edits are marked uncovered and skipped. Test failures and recognized crash signals count as kills. A launcher failure without evidence of execution aborts the run.
 
+With `--extended`, mutaswift batches selected expression edits. It builds other edits individually, including statement deletions and changes to declarations. It also retries extended expressions individually if instrumentation fails in isolation. Individual builds run the full suite without tracing, even with `--per-test`. These results count toward covered MSI even if tests never reach the edit. Use a small selection first on large packages.
+
 Four workers share the scratch package by default. The timeout is ten seconds per test command. Use `--batch-size 1` to investigate compiler issues or interactions between edits.
 
 ### Compatibility and limits
@@ -116,12 +120,12 @@ Four workers share the scratch package by default. The timeout is ten seconds pe
 
 From a clean checkout on macOS, use Xcode, Git and Python 3.9+ with assertions enabled.
 
-* `make uat` exercises disposable packages, including a mixed XCTest and Swift Testing suite. It checks invalid inputs, Git selection, batch recovery, timeouts, baselines, reporting and CI gates. It also compares all 58 expanded Pricing outcomes with separate SwiftPM builds of the actual edits.
+* `make uat` exercises disposable packages, including a mixed XCTest and Swift Testing suite. It checks invalid inputs, Git selection, batch recovery, timeouts, baselines, reporting and CI gates. It also compares all 78 Pricing outcomes (both catalog flags enabled) with separate SwiftPM builds of the actual edits and runs the extended survey through SwiftPM.
 * `make verify` runs the unit tests, integration checks, [messwift](https://github.com/quality-gates/messwift) and mutation testing on mutaswift itself. Build messwift in a sibling checkout or set `MESSWIFT` to the executable path.
 
 See the [production scores](Evidence/verification.md) and [tool comparison](Benchmarks/comparison.md). The comparison measures one sample package on one machine.
 
-The [Swift mutation inventory](Benchmarks/gaps.md) lists 178 example edits that v0.1.1 misses, with a script to check them against both discovery modes.
+The [Swift mutation inventory](Benchmarks/gaps.md) shows 178 examples that change observable behavior. Use `--extended` to generate them. You can combine it with `--exhaustive`. Neither flag changes the default catalog for other runs. In [16 further examples](Benchmarks/areas.md), three edits matched and 13 remain open. Equivalent edits are still possible in your package.
 
 ## License
 
