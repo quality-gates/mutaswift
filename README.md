@@ -1,6 +1,8 @@
 # mutaswift
 
-Find the changes your Swift tests would miss. For example, if a bitmask changes from `flags & 3` to `flags & 2` and the tests still pass, mutaswift shows you the file, line and replacement.
+**mutaswift is a mutation testing tool for Swift.** It makes small changes to your code and runs your tests to see which changes they catch.
+
+For example, if a bitmask changes from `flags & 3` to `flags & 2` and the tests still pass, mutaswift shows you the file, line and replacement.
 
 mutaswift runs **SwiftPM packages** with XCTest or Swift Testing. Version 0.1.0 targets macOS 14 or later and requires Xcode with Swift 6. Standalone Xcode projects are unsupported. Linux is unverified.
 
