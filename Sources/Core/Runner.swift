@@ -4,13 +4,17 @@ struct Suite: Sendable {
     let commands: [Command]
     let timeout: Double
 
-    func baseline(_ env: [String: String] = [:]) throws {
+    @discardableResult
+    func baseline(_ env: [String: String] = [:]) throws -> String {
+        var text = ""
         for command in commands {
             let result = try command.run(timeout, env: env)
             guard result.status == 0, executed(result.output) else {
                 throw Failure("Expected a passing test suite. Run swift test to inspect failures.")
             }
+            text.append(result.output)
         }
+        return text
     }
 
     private func executed(_ output: String) -> Bool {
@@ -22,7 +26,7 @@ struct Suite: Sendable {
         for command in commands {
             let run = try command.run(timeout, env: ["MUTASWIFT_ID": String(id)])
             guard let status = run.status else { return .timeout }
-            if run.signaled { return .killed }
+            if run.signaled, [SIGILL, SIGTRAP, SIGABRT, SIGFPE, SIGBUS, SIGSEGV].contains(status) { return .killed }
             guard executed(run.output) else {
                 throw Failure("Missing test results for mutant \(id) (exit \(status))")
             }
@@ -100,14 +104,21 @@ struct Runner {
         if result.status != 0 { return nil }
         let trace = project.root.appendingPathComponent(".trace-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: trace, withIntermediateDirectories: false)
+        let output: String
         do {
-            try suite.baseline(options.coverage ? ["MUTASWIFT_TRACE": trace.path] : [:])
+            output = try suite.baseline(options.coverage ? ["MUTASWIFT_TRACE": trace.path] : [:])
         } catch { return nil }
         let hits = try FileManager.default.contentsOfDirectory(atPath: trace.path).compactMap(Int.init)
-        return try evaluate(edits, suite, covered: options.coverage ? Set(hits) : nil)
+        let mapping = selection(suite, output, trace)
+        return try evaluate(edits, suite, covered: options.coverage ? Set(hits) : nil, mapping: mapping)
     }
 
-    func evaluate(_ edits: [Edit], _ suite: Suite, covered: Set<Int>?) throws -> [ResultRow] {
+    private func selection(_ suite: Suite, _ output: String, _ trace: URL) -> [Int: Suite] {
+        guard options.perTest, let tests = TestSelection(commands: suite.commands, output: output) else { return [:] }
+        return (try? tests.profile(in: trace, timeout: suite.timeout)) ?? [:]
+    }
+
+    func evaluate(_ edits: [Edit], _ suite: Suite, covered: Set<Int>?, mapping: [Int: Suite] = [:]) throws -> [ResultRow] {
         let rows = Rows()
         let jobs = min(options.jobs, edits.count)
         DispatchQueue.concurrentPerform(iterations: jobs) { worker in
@@ -115,7 +126,7 @@ struct Runner {
                 let edit = edits[index]
                 rows.insert(Result {
                     let skip = covered?.contains(edit.id) == false
-                    let outcome = try skip ? Outcome.uncovered : suite.outcome(edit.id)
+                    let outcome = try skip ? Outcome.uncovered : (mapping[edit.id] ?? suite).outcome(edit.id)
                     return ResultRow(mutation: edit.mutation, outcome: outcome)
                 }, for: edit.id)
             }

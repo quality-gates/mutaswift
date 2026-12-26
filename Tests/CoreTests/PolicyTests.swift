@@ -100,7 +100,7 @@ final class PolicyTests: XCTestCase {
         XCTAssertEqual(Summary([], coverage: true).msi, 0)
         XCTAssertEqual(Summary([rows.last!], coverage: true).coveredCodeMsi, 0)
         XCTAssertEqual(Summary([rows[0]], coverage: true).coveredCodeMsi, 1)
-        let sink = FileHandle.nullDevice
+        let sink = try FileHandle(forWritingTo: URL(fileURLWithPath: "/dev/null"))
         XCTAssertEqual(try Options([]).report(rows, output: sink), 0)
         XCTAssertEqual(try Options([]).report([], output: sink), 4)
         XCTAssertEqual(try Options(["--ignore-msi-with-no-mutations", "--min-msi=100"]).report([], output: sink), 0)
@@ -161,13 +161,14 @@ final class PolicyTests: XCTestCase {
     }
 
     func testBaseline() throws {
+        let sink = try FileHandle(forWritingTo: URL(fileURLWithPath: "/dev/null"))
         let dir = try directory()
         let source = dir.appendingPathComponent("Demo.swift")
         try Data("12".utf8).write(to: source)
         let old = ResultRow(mutation: edit(source.path), outcome: .survived)
         let new = ResultRow(mutation: edit(source.path, "different"), outcome: .survived)
         func run(_ args: [String], _ results: [ResultRow]) throws -> Int32 {
-            try Options(args).report(results, output: .nullDevice, directory: dir)
+            try Options(args).report(results, output: sink, directory: dir)
         }
         let read = ["--baseline", "mutaswift-baseline.json"]
         let write = ["--update-baseline"]

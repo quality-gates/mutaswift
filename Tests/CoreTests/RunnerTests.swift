@@ -77,3 +77,23 @@ final class RunnerTests: XCTestCase {
         XCTAssertEqual(try runner.run([]).count, 0)
     }
 }
+
+extension RunnerTests {
+    func testXCTestSelectionRequiresCompleteUniqueTests() throws {
+        let root = manager.temporaryDirectory
+        let command = Command(root: root, arguments: ["xctest","Project.xctest"])
+        let first = "Test Case '-[A.First testX]' started.\n"
+        let second = "Test Case '-[B.Other testY]' started.\n"
+        let header = first + second + "Executed 2 tests, with 0 failures"
+        let plan = try XCTUnwrap(TestSelection(commands: [command], output: header))
+        XCTAssertEqual(plan.names, ["A.First/testX","B.Other/testY"])
+        XCTAssertEqual(plan.select(plan.names, timeout: 5).commands.first?.arguments,
+                       ["xctest","-XCTest","A.First/testX,B.Other/testY","Project.xctest"])
+        XCTAssertNil(TestSelection(commands: [command], output: first + first + "Executed 2 tests,"))
+        XCTAssertNil(TestSelection(commands: [command], output: first + "Executed 2 tests,"))
+        XCTAssertNil(TestSelection(commands: [command], output: "Executed 0 tests,"))
+        XCTAssertNil(TestSelection(commands: [command,command], output: header))
+        XCTAssertNil(TestSelection(commands: [Command(root: root, arguments: ["swift","test"])], output: header))
+        XCTAssertTrue(try Options(["--per-test"]).coverage)
+    }
+}
