@@ -207,8 +207,7 @@ private final class Discovery: Calls {
     }
 
     override func visit(_ node: IntegerLiteralExprSyntax) -> SyntaxVisitorContinueKind {
-        let value = node.literal.text.filter { $0 != "_" }
-        guard let integer = parseInteger(value) else { return .skipChildren }
+        guard let integer = node.representedLiteralValue else { return .skipChildren }
         if integer > 0 {
             emit(node, "integer.decrement", String(integer - 1))
         }
@@ -224,8 +223,11 @@ private final class Discovery: Calls {
     }
 
     override func visit(_ node: StringLiteralExprSyntax) -> SyntaxVisitorContinueKind {
-        let text = node.segments.trimmedDescription
-        emit(node, "string", text.isEmpty ? #""x""# : #""""#)
+        if let value = node.representedLiteralValue, value.count <= 1 {
+            emit(node, "string", value == "x" ? #""y""# : #""x""#)
+        } else {
+            emit(node, "string", #""""#)
+        }
         return .visitChildren
     }
 
@@ -237,14 +239,5 @@ private final class Discovery: Calls {
     override func visit(_ node: DictionaryExprSyntax) -> SyntaxVisitorContinueKind {
         if case .elements = node.content { emit(node, "dictionary", "[:]") }
         return .visitChildren
-    }
-}
-
-private func parseInteger(_ text: String) -> Int? {
-    switch text.prefix(2) {
-    case "0x": return Int(text.dropFirst(2), radix: 16)
-    case "0o": return Int(text.dropFirst(2), radix: 8)
-    case "0b": return Int(text.dropFirst(2), radix: 2)
-    default: return Int(text)
     }
 }
