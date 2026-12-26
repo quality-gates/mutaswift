@@ -46,3 +46,9 @@ This is a SwiftPM port of mutago's mutation workflow. It does not implement Xcod
 ## Verification
 
 Run `make verify` with Python 3.9+ and a sibling messwift release build, or set `MESSWIFT` to its path. See the [production report](Evidence/verification.md) and the [reproducible tool comparison](Benchmarks/comparison.md).
+
+### Acceptance and negative tests
+
+Run `make uat` on macOS with Xcode, Git and Python 3.9+ with assertions enabled. This builds the release CLI and exercises disposable packages, including a mixed XCTest and Swift Testing suite. The checks cover invalid inputs, Git selection, invalid edits in a batch, timeouts, baseline preservation, reporting and policy exits.
+
+The final check applies each of the 58 expanded Pricing edits to a fresh copy of the original source bytes, rebuilds the package incrementally and runs all four XCTest cases without instrumentation. It compares each verdict to the batched result. This checks the edits the tool proposes on Pricing. It cannot detect a missing operator or validate other packages.

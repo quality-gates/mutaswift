@@ -10,3 +10,10 @@ verify:
 	$(M) --dry-run > .build/plan.json
 	$(M) --coverage --min-msi 60 --min-covered-msi 80 --json > .build/self.json
 	python3 Scripts/check.py .build/plan.json .build/self.json
+
+.PHONY: uat
+uat:
+	swift build -c release
+	python3 Scripts/acceptance.py
+	python3 Scripts/integration.py
+	python3 Scripts/differential.py
