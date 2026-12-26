@@ -71,6 +71,8 @@ final class FlowTests: XCTestCase {
     func testConstants() throws {
         XCTAssertEqual(try mutations("return 23", "integer.boundary"), ["return Int.min", "return Int.max", "return ~23"])
         XCTAssertEqual(try mutations("return 2", "integer.negate"), ["return -2"])
+        XCTAssertEqual(try mutations("3.description", "integer.negate"), ["(-3).description"])
+        XCTAssertEqual(try mutations("3[0]", "integer.negate"), ["(-3)[0]"])
         for text in ["-2", "1", "0", "0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"] {
             XCTAssertEqual(try mutations(text, "integer.negate"), [])
             XCTAssertEqual(try mutations(text, "integer.boundary"), [])

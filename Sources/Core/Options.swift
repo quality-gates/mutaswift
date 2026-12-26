@@ -88,7 +88,7 @@ struct Options {
     static let usage = """
     Usage: mutaswift [options] [package-directory]
       --per-test                 Profile individual macOS XCTest cases and select covering tests
-      --extended                 Add Swift-specific source edits with individual builds
+      --extended                 Add Swift edits, building structural edits separately
       --exhaustive               Expand comparisons, arithmetic, bitwise and integer constants
       --dry-run                  List selected edits as JSON without running tests
       --coverage                 Track unexecuted edits separately

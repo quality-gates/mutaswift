@@ -54,6 +54,18 @@ private final class Rows: @unchecked Sendable {
     }
 }
 
+private extension Edit {
+    static let expressions: Set<String> = [
+        "extended.comparison.true", "extended.comparison.false", "extended.condition.negate",
+        "extended.integer.negate", "extended.integer.boundary", "extended.float.boundary",
+        "extended.operand.left", "extended.operand.right", "extended.operand.swap"
+    ]
+
+    var batchable: Bool {
+        !mutation.kind.hasPrefix("extended.") || Self.expressions.contains(mutation.kind)
+    }
+}
+
 struct Runner {
     let project: Project
     let options: Options
@@ -75,25 +87,34 @@ struct Runner {
         let suite = Suite(commands: try project.testCommands(), timeout: options.timeout)
         try suite.baseline()
         let edits = mutations.enumerated().map { Edit(id: $0.offset, mutation: $0.element) }
-        var remaining = edits[...]
-        var rows = [ResultRow]()
-        while let next = remaining.first {
-            if next.mutation.kind.hasPrefix("extended.") {
-                rows.append(try individual(next, suite))
-                remaining = remaining.dropFirst()
-            } else {
-                let group = remaining.prefix(options.batchSize).prefix { !$0.mutation.kind.hasPrefix("extended.") }
-                rows += try batch(Array(group), suite)
-                remaining = remaining.dropFirst(group.count)
+        return try Self.execute(edits, limit: options.batchSize, batch: { try batch($0, suite) },
+                                individual: { try individual($0, suite) })
+    }
+
+    static func execute(_ edits: [Edit], limit: Int, batch: ([Edit]) throws -> [ResultRow],
+                        individual: (Edit) throws -> ResultRow) throws -> [ResultRow] {
+        try stride(from: 0, to: edits.count, by: limit).flatMap { start -> [ResultRow] in
+            let group = edits[start...].prefix(limit)
+            let expressions = group.filter(\.batchable)
+            if expressions.isEmpty { return try group.map(individual) }
+            var results = try batch(expressions)[...]
+            return try group.map { edit in
+                if !edit.batchable { return try individual(edit) }
+                guard let row = results.popFirst() else { throw Failure("Missing batch result") }
+                return row
             }
         }
-        return rows
     }
 
     func batch(_ edits: [Edit], _ suite: Suite) throws -> [ResultRow] {
         if let rows = try attempt(edits, suite) { return rows }
-        if edits.count == 1 { return [ResultRow(mutation: edits[0].mutation, outcome: .invalid)] }
         let middle = edits.count / 2
+        guard edits.indices.dropFirst().contains(middle) else {
+            return try edits.map { edit in
+                if edit.mutation.kind.hasPrefix("extended.") { return try individual(edit, suite) }
+                return ResultRow(mutation: edit.mutation, outcome: .invalid)
+            }
+        }
         var left = try batch(Array(edits.prefix(middle)), suite)
         left.append(contentsOf: try batch(Array(edits.dropFirst(middle)), suite))
         return left

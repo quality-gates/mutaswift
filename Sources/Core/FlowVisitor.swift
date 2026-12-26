@@ -67,7 +67,7 @@ class FlowValues: ExtendedVisitor {
         }
         if value > 1, node.parent?.is(PrefixOperatorExprSyntax.self) == false {
             let negative = "-" + node.literal.text
-            change(node, "integer.negate", node.parent?.is(InfixOperatorExprSyntax.self) == true ? "(\(negative))" : negative)
+            change(node, "integer.negate", node.parent?.as(ExprSyntax.self) != nil ? "(\(negative))" : negative)
         }
         return .skipChildren
     }
