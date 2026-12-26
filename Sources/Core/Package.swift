@@ -14,7 +14,7 @@ struct Project {
             let info = try child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             if info.isSymbolicLink == true { continue }
             if info.isDirectory == true {
-                paths += try swiftFiles(in: path)
+                paths.append(contentsOf: try swiftFiles(in: path))
             } else if child.pathExtension == "swift" {
                 paths.append(path)
             }

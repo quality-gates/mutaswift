@@ -6,7 +6,7 @@ struct Suite: Sendable {
 
     func baseline(_ env: [String: String] = [:]) throws {
         var output = ""
-        for command in commands { output += try command.run(timeout, env: env).checked() }
+        for command in commands { output.append(try command.run(timeout, env: env).checked()) }
         guard output.range(of: #"(Executed|with) [1-9][0-9]* tests?\b"#, options: .regularExpression) != nil else {
             throw Failure("No passing tests detected\n" + output)
         }
@@ -58,8 +58,9 @@ struct Runner {
         if let rows = try attempt(edits, suite) { return rows }
         if edits.count == 1 { return [ResultRow(mutation: edits[0].mutation, outcome: .invalid)] }
         let middle = edits.count / 2
-        let left = try batch(Array(edits.prefix(middle)), suite)
-        return try left + batch(Array(edits.dropFirst(middle)), suite)
+        var left = try batch(Array(edits.prefix(middle)), suite)
+        left.append(contentsOf: try batch(Array(edits.dropFirst(middle)), suite))
+        return left
     }
 
     private func attempt(_ edits: [Edit], _ suite: Suite) throws -> [ResultRow]? {
@@ -76,7 +77,7 @@ struct Runner {
         }
         let result = try build()
         if result.status == nil { throw Failure("Build timed out") }
-        if result.status != 0 { FileHandle.standardError.write(Data((result.output + "\n").utf8)); return nil }
+        if result.status != 0 { return nil }
         let trace = project.root.appendingPathComponent(".trace-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: trace, withIntermediateDirectories: false)
         do {

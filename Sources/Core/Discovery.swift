@@ -94,7 +94,13 @@ private class Operators: MutationVisitor {
     }
 
     func isText(_ node: ExprSyntax) -> Bool {
-        node.is(StringLiteralExprSyntax.self) || node.is(ArrayExprSyntax.self)
+        if let infix = node.as(InfixOperatorExprSyntax.self), infix.operator.trimmedDescription == "+" {
+            return isText(infix.leftOperand) || isText(infix.rightOperand)
+        }
+        if let call = node.as(FunctionCallExprSyntax.self) {
+            return call.calledExpression.trimmedDescription == "String"
+        }
+        return node.is(StringLiteralExprSyntax.self) || node.is(ArrayExprSyntax.self)
     }
 
     override func visit(_ node: PrefixOperatorExprSyntax) -> SyntaxVisitorContinueKind {
@@ -231,13 +237,18 @@ private final class Discovery: Calls {
         return .visitChildren
     }
 
+    func typeReference(_ node: some ExprSyntaxProtocol) -> Bool {
+        if let call = node.parent?.as(FunctionCallExprSyntax.self) { return call.calledExpression.id == node.id }
+        return node.parent?.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "self"
+    }
+
     override func visit(_ node: ArrayExprSyntax) -> SyntaxVisitorContinueKind {
-        if !node.elements.isEmpty { emit(node, "array", "[]") }
+        if !node.elements.isEmpty, !typeReference(node) { emit(node, "array", "[]") }
         return .visitChildren
     }
 
     override func visit(_ node: DictionaryExprSyntax) -> SyntaxVisitorContinueKind {
-        if case .elements = node.content { emit(node, "dictionary", "[:]") }
+        if case .elements = node.content, !typeReference(node) { emit(node, "dictionary", "[:]") }
         return .visitChildren
     }
 }

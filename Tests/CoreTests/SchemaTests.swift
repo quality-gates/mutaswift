@@ -12,7 +12,7 @@ final class SchemaTests: XCTestCase {
         let edits = [edit(2,5,6),edit(1,0,6),edit(3,0,2),edit(4,7,8),edit(5,5,6)]
         let rendered = Schema(bytes: bytes, edits: edits).render()
         XCTAssertEqual(rendered.components(separatedBy: "\n")[0],
-          "(__mutaswiftHit(1) ? (0) : (__mutaswiftHit(3) ? (0) : π) + (__mutaswiftHit(2) ? (0) : (__mutaswiftHit(5) ? (0) : 3)));(__mutaswiftHit(4) ? (0) : 4)")
+          "(__mutaswiftHit(1) ? (0) : ((__mutaswiftHit(3) ? (0) : (π)) + (__mutaswiftHit(2) ? (0) : ((__mutaswiftHit(5) ? (0) : (3))))));(__mutaswiftHit(4) ? (0) : (4))")
         XCTAssertTrue(rendered.contains("private func __mutaswiftHit"))
         XCTAssertEqual(Schema(bytes: bytes, edits: []).render(), "π + 3;4" + Schema.probe)
     }

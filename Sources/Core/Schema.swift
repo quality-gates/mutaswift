@@ -22,20 +22,20 @@ struct Schema {
         for edit in ordered {
             let site = edit.mutation
             while let end = ends.last, end <= site.start {
-                output += slice(cursor, end) + ")"
+                output.append(slice(cursor, end) + "))")
                 cursor = end
                 ends.removeLast()
             }
-            output += slice(cursor, site.start)
-            output += "(__mutaswiftHit(\(edit.id)) ? (\(site.replacement)) : "
+            output.append(slice(cursor, site.start))
+            output += "(__mutaswiftHit(\(edit.id)) ? (\(site.replacement)) : ("
             cursor = site.start
             ends.append(site.end)
         }
         for end in ends.reversed() {
-            output += slice(cursor, end) + ")"
+            output.append(slice(cursor, end) + "))")
             cursor = end
         }
-        return output + slice(cursor, bytes.count) + Self.probe
+        return "\(output)\(slice(cursor, bytes.count))\(Self.probe)"
     }
 
     private func slice(_ start: Int, _ end: Int) -> String {
