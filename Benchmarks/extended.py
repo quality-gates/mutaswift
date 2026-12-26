@@ -10,8 +10,8 @@ fixture = Path(__file__).resolve().parent / "Fixture"
 before, after = sys.argv[1:]
 args = ["--extended", "--enable", "extended.*", "--json", fixture]
 expected = json.loads(subprocess.check_output([before, "--dry-run", *args]))
-if len(expected) != 20:
-    raise ValueError("Expected 20 Pricing edits")
+if not expected:
+    raise ValueError("No extended Pricing edits")
 samples = {"before": [], "after": []}
 reference = None
 for trial in range(5):

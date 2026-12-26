@@ -4,10 +4,12 @@ This lab compares one small SwiftPM library and four XCTest methods. Pricing has
 
 ## Which faults did the tools generate?
 
+The mutaswift rows use the [verified build](../Evidence/verification.md). The other rows come from the [earlier comparison](https://github.com/quality-gates/mutaswift/blob/v0.1.2/Benchmarks/comparison.md) on the same fixture. The new defaults produced 38 distinct changes in behavior, up from 28. For example, inserting tea before milk now changes the observed order of the cart.
+
 | Tool | Candidates checked | Distinct changed outputs | Witnesses matched | Killed by XCTest | Survived |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| mutaswift with `--exhaustive` | 58 | 53 | 14/14 | 54 | 4 |
-| mutaswift | 31 | 28 | 14/14 | 29 | 2 |
+| mutaswift with `--exhaustive` | 70 | 63 | 14/14 | 66 | 4 |
+| mutaswift | 43 | 38 | 14/14 | 41 | 2 |
 | [Swift Mutation Testing 1.7.1](https://github.com/ericodx/swift-mutation-testing/releases/tag/v1.7.1), experimental tier | 9 | 9 | 6/14 | 9 | 0 |
 | [Muter 17](https://github.com/muter-mutation-testing/muter/releases/tag/17), all operators | 5 | 5 | 3/14 | 5 | 0 |
 | [UniversalMutator b343f94](https://github.com/agroce/universalmutator/tree/b343f949a574964c85343e7f295b2a04b9f51d45), Swift rules | 67 of 156 | 47 | 10/14 | Unmeasured | Unmeasured |
@@ -25,7 +27,18 @@ Two additional catalogs worth comparing are [SwiftMutator's operator guide](http
 
 ## Reproduce on macOS
 
-Use a scratch copy of this directory. Supply an absolute path to a release build of mutaswift and use Python 3.9 or newer. The download script verifies the official archives against SHA-256 digests from the GitHub releases. Only use trusted mutation plans. The probe compiles and executes their Swift code.
+To check the current mutaswift rows, run these commands from the repository root.
+
+```sh
+swift build -c release
+.build/release/mutaswift --dry-run Benchmarks/Fixture > .build/pricing.json
+.build/release/mutaswift --dry-run --exhaustive Benchmarks/Fixture > .build/pricing-wide.json
+python3 Benchmarks/compare.py .build/pricing.json
+python3 Benchmarks/compare.py .build/pricing-wide.json
+python3 Scripts/integration.py
+```
+
+To compare tools, use a scratch copy of the Benchmarks directory. Supply an absolute path to a release build of mutaswift and use Python 3.9 or newer. The download script verifies the official archives against SHA-256 digests from the GitHub releases. Only use trusted mutation plans. The probe compiles and executes their Swift code.
 
 ```sh
 mkdir tools
@@ -39,7 +52,7 @@ python3 compare.py /path/to/universalmutator
 
 The last command is optional. It needs a checkout of the revision above. Run the commands separately. The campaign repeats each CLI five times in rotation on fresh package copies. It times process launch through exit including discovery, cold package builds, tests and JSON writing. It rejects failed commands, inconsistent counts and outcomes outside kills and survivors. The timed commands use four workers where configurable, with coverage enabled in mutaswift, no warm sandbox or cached results for Swift Mutation Testing, and Muter's file coverage filter disabled. Muter configuration generation happens before timing. Its test runs use the generated SwiftPM command. System caches stay warm.
 
-## Cold-campaign measurements
+## Historical timing measurements
 
 The baseline binary combined the runner from `0d70aeb` with discovery from `018885c`. It predates the character and numeric literal update in `b938963`. Its SHA-256 was `4f4104ea8454774bfd4b0514e514fe5da8731566bf89abaedcd3f274a9f9db80`.
 
@@ -57,7 +70,7 @@ All fifteen runs had the outcome counts in the first table. No invalid, timed-ou
 
 ## Optimized runner
 
-The follow-up campaign used release build `09ac975`. The later interruption and CRLF fixes in `2cc90fc` are outside this timing sample. The integration script checks the same counts on the corrected build.
+The follow-up campaign used release build `09ac975`. The later interruption and CRLF fixes in `2cc90fc` are outside this timing sample. These timings predate the expanded defaults. See the [current timing results](../Evidence/verification.md) for the change in the default run.
 
 | Tool | Seconds in trial order | Median in seconds |
 | --- | --- | ---: |
@@ -66,7 +79,7 @@ The follow-up campaign used release build `09ac975`. The later interruption and 
 | Swift Mutation Testing | 10.156, 9.783, 11.227, 10.195, 8.567 | 10.156 |
 | Muter | 18.308, 17.282, 19.247, 13.358, 17.282 | 17.282 |
 
-All twenty runs matched the outcome counts above. Even the slowest expanded run finished before the fastest competitor run. The two mutaswift ranges overlap. The times include fresh package builds with warm compiler caches and concurrent background work. The order was fixed within each round. This measures one machine, fixture and set of flags.
+All twenty runs matched the outcome counts for those builds. Even the slowest expanded run finished before the fastest competitor run. The two mutaswift ranges overlap. The times include fresh package builds with warm compiler caches and concurrent background work. The order was fixed within each round. This measures one machine, fixture and set of flags.
 
 ### Why the build changed
 

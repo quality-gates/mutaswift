@@ -58,9 +58,15 @@ def check_plan(folder, pairs, flags):
         changed = row[:a] + edit["replacement"].encode() + row[b:]
         if changed.decode() == pairs[i].function(i, pairs[i].after):
             found[i] = edit["id"]
-    expected = set(range(len(pairs))) if "--extended" in flags else {0, 1}
-    if set(found) != expected:
-        raise ValueError("Unexpected matches or missing edits", [pairs[i] for i in set(found) ^ expected])
+    documented = [line for line in Path(__file__).with_name("gaps.md").read_text().splitlines()
+                  if line.startswith("- `")]
+    expected = {0, 1} | {i for i, line in enumerate(documented, 2) if line.endswith(" **Default**")}
+    if "--extended" in flags:
+        expected = set(range(len(pairs)))
+    if unexpected := found.keys() - expected:
+        raise ValueError("Missing default labels", [pairs[i] for i in unexpected])
+    if missing := expected - found.keys():
+        raise ValueError("Missing edits", [pairs[i] for i in missing])
     print(flags or "default", len(edits), "edits, both controls found,", len(found) - 2, "matches", flush=True)
     return [found[i] for i in sorted(found) if i >= 2]
 
@@ -91,7 +97,7 @@ def check_behavior(folder, pairs):
     return values[::2]
 
 
-def execute(folder, pairs, ids, expected):
+def execute(folder, pairs, ids, expected, primary):
     tests = folder / "Tests/PricingTests"
     tests.mkdir(parents=True)
     source = folder / "Sources/Pricing/Examples.swift"
@@ -104,15 +110,21 @@ def execute(folder, pairs, ids, expected):
             literal = json.dumps(expected[i], ensure_ascii=False)
             swift.append(f"func test{i}() {mode}{{ let s = {wait}value{i}(); XCTAssertEqual(s, {literal}) }}")
     (tests / "Checks.swift").write_text("\n".join(swift + ["}"]))
+    replay_edits(folder, source, primary, [])
+    extra = set(ids) - set(primary)
+    replay_edits(folder, source, [mid for mid in ids if mid in extra], ["--extended"])
+
+
+def replay_edits(folder, source, ids, flags):
     original = source.read_bytes()
     replay = [word for mid in ids for word in ("--run-mutant-id", mid)]
     result = json.loads(subprocess.check_output(
-        [CLI, "--extended", "--json", *replay], cwd=folder, timeout=1800))
+        [CLI, *flags, "--json", *replay], cwd=folder, timeout=1800))
     outcomes = {r["mutation"]["id"]: r["outcome"] for r in result["results"]}
     if len(result["results"]) != len(set(ids)) or source.read_bytes() != original or outcomes != dict.fromkeys(ids, "killed"):
         raise ValueError("Replay mismatch", [(i, outcomes.get(mid)) for i, mid in enumerate(ids, 1)
                                              if outcomes.get(mid) != "killed"])
-    print(len(ids), "edits killed by SwiftPM tests")
+    print(flags or "default", len(ids), "edits killed by SwiftPM tests", flush=True)
 
 
 with tempfile.TemporaryDirectory() as directory:
@@ -123,10 +135,12 @@ with tempfile.TemporaryDirectory() as directory:
     cases = [Case("return true", "return false"), Case("return 2 + 3", "return 2 - 3"), *examples()]
     if len(cases) != 180 or len(cases) != len(set(cases)):
         raise ValueError("Missing or duplicate examples")
-    check_plan(root, cases, [])
-    check_plan(root, cases, ["--exhaustive"])
+    primary = check_plan(root, cases, [])
+    exhaustive = check_plan(root, cases, ["--exhaustive"])
     selected = check_plan(root, cases, ["--extended"])
-    check_plan(root, cases, ["--extended", "--exhaustive"])
+    combined = check_plan(root, cases, ["--extended", "--exhaustive"])
+    if len(primary) < 78 or primary != exhaustive or not set(primary) <= set(selected) or selected != combined:
+        raise ValueError("Catalog flags changed shared mutation IDs")
     results = check_behavior(root, cases)
     if args.execute:
-        execute(root, cases, selected, results)
+        execute(root, cases, selected, results, primary)

@@ -41,6 +41,20 @@ class Acceptance(unittest.TestCase):
             return
         return json.loads(result.stdout)
 
+    def test_order_survivor(self):
+        self.source.write_text('func record(_ item: String, in cart: inout [String]) { cart.append(item) }')
+        setup = 'var cart = ["milk"]; Pricing.record("tea", in: &cart); '
+        self.case(setup + 'XCTAssertTrue(cart.contains("tea"))')
+        previous = self.cli('--disable', 'extended.*')['results']
+        self.assertEqual([r['outcome'] for r in previous], ['killed'])
+        rows = self.cli('--coverage')['results']
+        survivor, = [r['mutation'] for r in rows if r['outcome'] == 'survived']
+        self.assertEqual(survivor['kind'], 'extended.prepend')
+        self.assertIn(survivor, self.cli('--dry-run', '--extended'))
+        self.case(setup + 'XCTAssertEqual(cart, ["milk", "tea"])')
+        replay = self.cli('--run-mutant-id', survivor['id'])['results']
+        self.assertEqual(replay, [{'mutation': survivor, 'outcome': 'killed'}])
+
     def test_extended_selection(self):
         self.source.write_text('func enabled() -> Bool { var x=0; do { defer { x += 1 }; x += 2 }; return x == 3 }')
         args = ['--extended', '--enable', 'extended.defer.*', '--enable', 'extended.comparison.false']
@@ -138,12 +152,12 @@ class Acceptance(unittest.TestCase):
         self.source.write_text(
             'struct Value { static func + (a: Value, b: Value) -> Bool { true } }\n'
             'func enabled() -> Bool { Value() + Value() }')
-        report = self.cli('--coverage', '--min-msi', '50', '--min-covered-msi', '50')
+        report = self.cli('--coverage', '--min-msi', '33', '--min-covered-msi', '33')
         self.assertEqual([(r['mutation']['kind'], r['outcome']) for r in report['results']],
-                         [('boolean', 'killed'), ('arithmetic', 'invalid')])
-        self.assertEqual(report['summary']['msi'], .5)
-        self.assertEqual(report['summary']['coveredCodeMsi'], .5)
-        self.assertEqual(report['summary']['skippedCount'], 1)
+                         [('boolean', 'killed'), ('arithmetic', 'invalid'), ('extended.operand.left', 'invalid')])
+        self.assertEqual(report['summary']['msi'], 1 / 3)
+        self.assertEqual(report['summary']['coveredCodeMsi'], 1 / 3)
+        self.assertEqual(report['summary']['skippedCount'], 2)
 
     def test_corrupt_snapshot(self):
         snapshot = self.package / 'known.json'

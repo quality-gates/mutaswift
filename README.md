@@ -21,23 +21,21 @@ From a Swift package directory, run `mutaswift --coverage --quiet`. Only test pa
 
 ## Try it on a sample package
 
-Build the CLI from the same checkout as the sample package so the available options match the example.
+These examples use the default rules on `main`. The Homebrew release may have fewer rules. Build the CLI from the same checkout as the sample package.
 
 ```sh
-git clone --branch v0.1.2 --depth 1 https://github.com/quality-gates/mutaswift.git
+git clone --depth 1 https://github.com/quality-gates/mutaswift.git
 cd mutaswift
 swift build -c release
 M="$PWD/.build/release/mutaswift"
 "$M" --coverage --quiet Benchmarks/Fixture
 ```
 
-The bundled [Pricing package](Benchmarks/Fixture) produces this report.
+Look for these survivors above the summary for the [Pricing package](Benchmarks/Fixture).
 
 ```text
 Sources/Pricing/Pricing.swift:6:19 survived integer.increment → "1"
 Sources/Pricing/Pricing.swift:21:20 survived integer.decrement → "2"
-31 total, 29 killed, 2 survived, 0 uncovered, 0 invalid, 0 timed out
-MSI 93.55%, covered MSI 93.55%
 ```
 
 A **mutant** is one change to the source. A test that fails because of the change **kills** that mutant. If the tests pass, it **survives**.
@@ -62,12 +60,17 @@ P=/path/to/your/package
 | --- | --- |
 | Check one target directory | `--include Sources/MyLibrary/` |
 | Check tracked changes since the merge base with main | `--git-diff-lines --git-diff-base main` |
-| Add control flow, optionals, calls, closures, properties and concurrency edits | `--extended` |
-| Preview only extended edits | `--dry-run --extended --enable 'extended.*'` |
+| Try additional edits to declarations, control flow, closures and concurrency | `--extended` |
+| Preview changes to collection insertion order | `--dry-run --enable extended.prepend` |
+| Use the default rule set from v0.1.2 | `--disable 'extended.*'` |
 | Try more comparisons, arithmetic, bitwise operations and integer constants | `--exhaustive` |
 | Focus on integer literals | `--enable 'integer.*'` |
 | Skip a directory or operator | `--exclude Sources/Generated/` or `--disable comparison` |
 | Run tests that share files or ports sequentially | `--jobs 1` |
+
+The default rules can replace `cart.append(item)` with `cart.insert(item, at: 0)`. A test that checks only `cart.contains(item)` misses the change. Start with `["milk"]`, add `"tea"` and assert the full order with `XCTAssertEqual(cart, ["milk", "tea"])`.
+
+Some default rules keep their original `extended.` names so existing filters and replay IDs still work. The prefix alone does not tell you whether you need `--extended`. Use `--dry-run` to see what applies to your code.
 
 Browse [Swift mutation examples](Benchmarks/gaps.md) by language feature or check [which edits mutaswift can generate](Benchmarks/areas.md). You can combine `--extended` and `--exhaustive`.
 
@@ -97,13 +100,13 @@ Exit code `0` means success. Code `3` means a usage or execution error. Code `4`
 
 ## How it works
 
-SwiftSyntax parses non-hidden Swift files under `Sources`. The default catalog covers comparisons, short-circuit logic, optional fallback, arithmetic, overflow, bitwise operations, shifts, assignments, unary operators, conditions, ternaries, loop predicates, optional try, literals, collections, case conversion, extrema and call removal.
+SwiftSyntax parses non-hidden Swift files under `Sources`. The default rules check boundary conditions, arithmetic, optionals, collection order, filters and error handling. They also change Swift API calls, such as the rounding rule in `rounded(.toNearestOrEven)` or the component in `calendar.component(.month, from: date)`.
 
 1. mutaswift copies the package into a temporary directory, excluding hidden top-level entries such as `.build` and `.git`. It checks the unchanged suite.
 2. It compiles up to 128 edits together and runs the suite with every edit inactive. Coverage tracing records which expressions ran. If compilation or the inactive suite fails, mutaswift splits the batch to isolate invalid edits.
 3. Each test process activates one edit. With tracing enabled, unexecuted edits are marked uncovered and skipped. Test failures and recognized crash signals count as kills. A launcher failure without evidence of execution aborts the run.
 
-With `--extended`, mutaswift batches selected expression edits. It builds other edits individually, including statement deletions and changes to declarations. It also retries extended expressions individually if instrumentation fails in isolation. Individual builds run the full suite without tracing, even with `--per-test`. These results count toward covered MSI even if tests never reach the edit. Use a small selection first on large packages.
+Some changes need individual builds, including the removal of a `defer` block and changes to declarations. mutaswift also retries `extended.*` expressions individually if instrumentation fails in isolation. Individual builds run the full suite without tracing, even with `--per-test`. These results count toward covered MSI even if tests never reach the edit. Use a small selection first on large packages.
 
 Four workers share the scratch package by default. The timeout is ten seconds per test command. Use `--batch-size 1` to investigate compiler issues or interactions between edits.
 
@@ -111,14 +114,14 @@ Four workers share the scratch package by default. The timeout is ten seconds pe
 
 * The build uses the toolchain’s SwiftSyntax, SwiftOperators and SwiftParser libraries. Set `SWIFT_HOST_LIB` to their directory if needed. The macOS runner uses SwiftPM’s deprecated native backend and caches compiler modules under `~/Library/Caches/mutaswift`. Tested with Apple Swift 6.4.4 on macOS 26.7.3.
 * On macOS, conventional XCTest packages run directly through XCTest. With one bundle, `--per-test` profiles individual cases and falls back to the suite when a mapping is unavailable. Prefer full suites for order-dependent tests. A literal `import Testing` under `Tests` selects the SwiftPM test runner. Custom imports or layouts can evade detection.
-* Hidden inputs, sibling dependencies and custom target paths may require changes. Discovery does not resolve target membership or conditional compilation. Overloads and type inference can invalidate edits. Passing inactive tests cannot prove semantic equivalence.
+* Hidden inputs, sibling dependencies and custom target paths may require changes. Discovery does not resolve target membership or conditional compilation. Overloads and type inference can invalidate edits. For example, the insertion rule uses an integer index, which works for arrays but fails to compile for strings. Passing inactive tests cannot prove semantic equivalence.
 * mutaswift ports the [mutago](https://github.com/quality-gates/mutago) workflow to SwiftPM. Custom test commands, YAML configuration and some mutago flags are outside this release.
 
 ## Verify the tool
 
 From a clean checkout on macOS, use Xcode, Git and Python 3.9+ with assertions enabled.
 
-* `make uat` exercises disposable packages, including a mixed XCTest and Swift Testing suite. It checks invalid inputs, Git selection, batch recovery, timeouts, baselines, reporting and CI gates. It runs the extended examples through SwiftPM and checks the Pricing results against separate builds of each edit.
+* `make uat` exercises disposable packages, including a mixed XCTest and Swift Testing suite. It checks invalid inputs, Git selection, batch recovery, timeouts, baselines, reporting and CI gates. It runs default and opt-in examples through SwiftPM and checks the Pricing results against separate builds of each edit.
 * `make verify` runs the unit tests, integration checks, [messwift](https://github.com/quality-gates/messwift) and mutation testing on mutaswift itself. Build messwift in a sibling checkout or set `MESSWIFT` to the executable path.
 
 See the [production scores](Evidence/verification.md) and [tool comparison](Benchmarks/comparison.md). The comparison measures one sample package on one machine.

@@ -2,7 +2,7 @@ import Foundation
 import SwiftParser
 import SwiftSyntax
 
-final class LibraryVisitor: CollectionLiterals {
+final class LibraryVisitor: SwiftAPIs {
     private static let methods: [String: [String]] = [
         "allSatisfy": ["contains"], "firstIndex": ["lastIndex"], "lastIndex": ["firstIndex"],
         "compactMap": ["map"], "flatMap": ["map"], "removeFirst": ["removeLast"],
@@ -22,6 +22,7 @@ final class LibraryVisitor: CollectionLiterals {
     ]
 
     override func visit(_ node: MemberAccessExprSyntax) -> SyntaxVisitorContinueKind {
+        apiMember(node)
         guard let base = node.base, node.parent?.as(FunctionCallExprSyntax.self)?.calledExpression.id != node.id
         else { return .visitChildren }
         let name = node.declName.baseName
@@ -39,9 +40,10 @@ final class LibraryVisitor: CollectionLiterals {
     }
 
     override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
+        apiCall(node)
         if let member = node.calledExpression.as(MemberAccessExprSyntax.self), let base = member.base {
             let name = member.declName.baseName
-            for alternate in Self.methods[name.text] ?? [] { change(name, "method", alternate) }
+            methods(node, member, name)
             collection(node, name, base)
             arguments(node, name.text)
         } else if let name = node.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text {
@@ -53,6 +55,19 @@ final class LibraryVisitor: CollectionLiterals {
 }
 
 private extension LibraryVisitor {
+    func methods(_ node: FunctionCallExprSyntax, _ member: MemberAccessExprSyntax, _ name: TokenSyntax) {
+        if name.text == "allSatisfy", let argument = node.arguments.first, argument.label == nil {
+            var variant = node
+            var callee = member
+            callee.declName.baseName.tokenKind = .identifier("contains")
+            variant.calledExpression = ExprSyntax(callee)
+            variant.arguments = [LabeledExprSyntax(label: .keyword(.where), colon: .colonToken(trailingTrivia: .space), expression: argument.expression)]
+            change(node, "predicate", variant.trimmedDescription)
+        } else {
+            for alternate in Self.methods[name.text] ?? [] { change(name, "method", alternate) }
+        }
+    }
+
     func conversion(_ node: FunctionCallExprSyntax) {
         guard node.arguments.count == 1, let arg = node.arguments.first else { return }
         if let label = arg.label {

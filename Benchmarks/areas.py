@@ -1,4 +1,4 @@
-"""Compare 16 additional Swift edits on macOS. Requires Swift 6 and Combine."""
+"""Compare additional Swift edits on macOS. Requires Swift 6 and Combine."""
 import argparse
 import json
 import subprocess
@@ -60,16 +60,16 @@ def source(mutant=None):
     return (HEADER + "".join(p.function(i, i == mutant) for i, p in enumerate([*PROBES, CONTROL]))).encode()
 
 
-def discover(directory, cli):
+def discover(directory, cli, *flags):
     folder = directory / "Sources/Examples"
-    folder.mkdir(parents=True)
+    folder.mkdir(parents=True, exist_ok=True)
     (directory / "Package.swift").write_text(
         '// swift-tools-version: 6.0\nimport PackageDescription\n'
-        'let package = Package(name: "Examples", platforms: [.macOS(.v14)], targets: [.target(name: "Examples")])\n')
+        'let package = Package(name: "Examples", platforms: [.macOS(.v14)], targets: [.target(name: "Examples"), .testTarget(name: "Checks", dependencies: ["Examples"])])\n')
     baseline = source()
     (folder / "Examples.swift").write_bytes(baseline)
     edits = json.loads(subprocess.check_output(
-        [cli, "--dry-run", "--extended", "--exhaustive"], cwd=directory, timeout=30))
+        [cli, "--dry-run", *flags], cwd=directory, timeout=30))
     targets = {source(i): p.area for i, p in enumerate([*PROBES, CONTROL])}
     found = {}
     for edit in edits:
@@ -78,10 +78,28 @@ def discover(directory, cli):
             raise ValueError(edit)
         changed = baseline[:a] + edit["replacement"].encode() + baseline[b:]
         if changed in targets:
-            found[targets[changed]] = edit["kind"]
+            found[targets[changed]] = edit
     if CONTROL.area not in found:
         raise ValueError("Boolean control missing")
     return found
+
+
+def execute(directory, cli, matches):
+    checks = directory / "Tests/Checks"
+    checks.mkdir(parents=True)
+    lines = ["import XCTest", "@testable import Examples", "final class Checks: XCTestCase {"]
+    ids = []
+    for i, probe in enumerate(PROBES):
+        if probe.area in matches:
+            ids.append(matches[probe.area]["id"])
+            lines.append(f"func test{i}() {{ XCTAssertEqual(f{i}(), {probe.original}) }}")
+    (checks / "Checks.swift").write_text("\n".join(lines + ["}"]))
+    flags = [word for mid in ids for word in ("--run-mutant-id", mid)]
+    report = json.loads(subprocess.check_output([cli, "--json", *flags], cwd=directory, timeout=240))
+    outcomes = {row["mutation"]["id"]: row["outcome"] for row in report["results"]}
+    if len(report["results"]) != len(ids) or outcomes != dict.fromkeys(ids, "killed"):
+        raise ValueError(outcomes)
+    print(len(ids), "default edits killed by SwiftPM tests")
 
 
 def verify(directory):
@@ -108,11 +126,24 @@ def verify(directory):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cli", type=Path, nargs="?", default=Path(__file__).resolve().parents[1] / ".build/release/mutaswift")
+    parser.add_argument("--execute", action="store_true")
+    args = parser.parse_args()
     if len({p.area for p in PROBES}) != 16:
         raise ValueError("Expected 16 distinct areas")
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
-        matches = discover(root, parser.parse_args().cli.resolve())
+        cli = args.cli.resolve()
+        primary = discover(root, cli)
+        matches = discover(root, cli, "--extended", "--exhaustive")
+        required = {"Numbers", "Operators", "Branches", "Iteration", "Flow and effects", "Error propagation", "Types", "Properties", "Sequences",
+                    "Strings and patterns", "Serialization", "Foundation", CONTROL.area}
+        if not required <= primary.keys() or any(matches.get(k) != v for k, v in primary.items()):
+            raise ValueError("Default edit missing or changed", required - primary.keys())
         verify(root)
         for probe in PROBES:
-            print(f"| {probe.area} | {probe.original} → {probe.changed} | {matches.get(probe.area, 'Missing')} |")
+            edit = matches.get(probe.area)
+            mode = "Default" if probe.area in primary else "Opt-in"
+            result = f"{mode} `{edit['kind']}`" if edit else "Missing"
+            print(f"| {probe.area} | {probe.original} → {probe.changed} | {result} |", flush=True)
+        if args.execute:
+            execute(root, cli, primary)

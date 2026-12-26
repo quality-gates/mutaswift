@@ -34,6 +34,20 @@ final class DiscoveryTests: XCTestCase {
                     expected["logical.left"] = ["a"]
                     expected["logical.right"] = ["b"]
                 }
+                if kind == "comparison" {
+                    expected["extended.comparison.true"] = ["true"]
+                    expected["extended.comparison.false"] = ["false"]
+                }
+                if kind == "arithmetic" || kind == "overflow" {
+                    expected["extended.operand.left"] = ["a"]
+                    expected["extended.operand.right"] = ["b"]
+                    if ["-", "/", "%", "&-"].contains(String(operators[0])) {
+                        expected["extended.operand.swap"] = ["b \(operators[0]) a"]
+                    }
+                }
+                if kind == "assignment", !["<<=", ">>="].contains(String(operators[0])) {
+                    expected["extended.assignment.remove"] = ["()"]
+                }
                 try expect(source, source, expected)
             }
         }
@@ -42,12 +56,13 @@ final class DiscoveryTests: XCTestCase {
     func testNestedExpressions() throws {
         let code = "// 👋\nlet π = a+b * c // result"
         let edits = try discover(code, path: "π.swift")
-        XCTAssertEqual(edits, [
+        XCTAssertEqual(Array(edits.prefix(2)), [
             Mutation(path: "π.swift", line: 2, column: 10, kind: "arithmetic",
                      start: 17, end: 24, replacement: "a - b * c"),
             Mutation(path: "π.swift", line: 2, column: 12, kind: "arithmetic",
                      start: 19, end: 24, replacement: "b / c")
         ])
+        XCTAssertEqual(edits.dropFirst(2).map(\.replacement), ["a", "b * c", "(a + b) * c", "b", "c"])
         try expect("a ?? b", "a ?? b", ["coalescing": ["b"]])
         try expect("x ? y : z", "x ? y : z", ["ternary.then": ["y"], "ternary.else": ["z"], "ternary.swap": ["x ? z : y"]])
         for op in ["!", "-", "+", "~"] {
@@ -63,23 +78,23 @@ final class DiscoveryTests: XCTestCase {
         try expect("if true {}", "true", ["boolean": ["false"]])
         try expect("while ready {}", "ready", ["condition.false": ["false"]])
         try expect("repeat {} while ready", "ready", ["repeat": ["false"]])
-        try expect("for item in items where test(item) {}", "test(item)", ["where": ["false"]])
+        try expect("for item in items where test(item) {}", "test(item)", ["where": ["false"], "extended.where.true": ["true"]])
         try expect("if let value = maybe {}", "maybe", [:])
     }
 
     func testLiterals() throws {
         try expect("false", "false", ["boolean": ["true"]])
-        try expect("1_000", "1_000", ["integer.decrement": ["999"], "integer.increment": ["1001"]])
+        try expect("1_000", "1_000", ["integer.decrement": ["999"], "integer.increment": ["1001"], "extended.integer.negate": ["-1_000"]])
         try expect("0", "0", ["integer.increment": ["1"]])
         try expect("1", "1", ["integer.decrement": ["0"], "integer.increment": ["2"]])
         let max = String(Int.max)
-        try expect(max, max, ["integer.decrement": [String(Int.max - 1)]])
-        try expect("1.5", "1.5", ["float": ["-1.5"]])
+        try expect(max, max, ["integer.decrement": [String(Int.max - 1)], "extended.integer.negate": ["-" + max]])
+        try expect("1.5", "1.5", ["float": ["-1.5"], "extended.float.boundary": ["0.0", "1.5.nextUp", "1.5.nextDown"]])
         try expect(#""x""#, #""x""#, ["string": [#""y""#]])
         try expect(#""\n""#, #""\n""#, ["string": [#""x""#]])
         try expect(#""ab""#, #""ab""#, ["string": [#""""#]])
         try expect(#""hey""#, #""hey""#, ["string": [#""""#]])
-        try expect(#""""#, #""""#, ["string": [#""x""#]])
+        try expect(#""""#, #""""#, ["string": [#""x""#], "extended.text": [#"" ""#]])
         try expect(#""hello \(1)""#, "1", ["integer.decrement": ["0"], "integer.increment": ["2"]])
         try expect("[a]", "[a]", ["array": ["[]"]])
         try expect("[a: b]", "[a: b]", ["dictionary": ["[:]"]])
@@ -101,7 +116,7 @@ final class DiscoveryTests: XCTestCase {
         let code = "#if swift(>=6.0)\nlet flag = true\n#else\nlet flag = false\n#endif"
         XCTAssertEqual(try discover(code, path: "Flag.swift").map(\.replacement), ["false", "true"])
         for expression in [#""Hi" + name"#, #"s += "abc""#, "a + [b]", "[a] + b"] {
-            try expect(expression, expression, [:])
+            XCTAssertFalse(try discover(expression, path: "input").contains { ["arithmetic", "assignment"].contains($0.kind) })
         }
     }
 
@@ -138,7 +153,7 @@ final class DiscoveryTests: XCTestCase {
 
     func testRadixAndOverflow() throws {
         for literal in ["0xa", "0o12", "0b1010"] {
-            try expect(literal, literal, ["integer.decrement": ["9"], "integer.increment": ["11"]])
+            try expect(literal, literal, ["integer.decrement": ["9"], "integer.increment": ["11"], "extended.integer.negate": ["-" + literal]])
         }
         try expect("18446744073709551615", "18446744073709551615", [:])
     }
@@ -149,7 +164,7 @@ extension DiscoveryTests {
         XCTAssertFalse(try Options([]).exhaustive)
         XCTAssertTrue(try Options(["--exhaustive"]).exhaustive)
         func changes(_ source: String) throws -> [String] {
-            try discover(source, path: "input", exhaustive: true).map(\.replacement)
+            try discover(source, path: "input", exhaustive: true).filter { !$0.kind.hasPrefix("extended.") }.map(\.replacement)
         }
         for family in [["<","<=",">",">=","==","!="], ["+","-","*","/","%"], ["|","&","^"]] {
             for symbol in family {

@@ -1,6 +1,6 @@
 import SwiftSyntax
 
-class FlowValues: ExtendedVisitor {
+class FlowValues: ControlEdits {
     private static let substitutions = [
         "&&": "!=", "||": "==", "...": "..<", "..<": "...",
         "&+": "&*", "&-": "&*", "&*": "&-",
@@ -25,6 +25,7 @@ class FlowValues: ExtendedVisitor {
         }
         if ["+", "-", "*", "/", "%", "&+", "&-", "&*"].contains(op) {
             arithmetic(node, op)
+            regroup(node, op)
         }
         return .visitChildren
     }
@@ -90,7 +91,7 @@ class FlowBranches: FlowValues {
     }
 
     override func visit(_ node: ConditionElementListSyntax) -> SyntaxVisitorContinueKind {
-        guard node.count > 1 else { return .visitChildren }
+        guard extended, node.count > 1 else { return .visitChildren }
         for index in node.indices {
             var remaining = node
             remaining.remove(at: index)
@@ -104,7 +105,7 @@ class FlowBranches: FlowValues {
     }
 
     override func visit(_ node: IfExprSyntax) -> SyntaxVisitorContinueKind {
-        if case let .codeBlock(other) = node.elseBody {
+        if extended, case let .codeBlock(other) = node.elseBody {
             var variant = node
             variant.body = other.trimmed
             variant.body.trailingTrivia = node.body.trailingTrivia
@@ -115,7 +116,7 @@ class FlowBranches: FlowValues {
     }
 
     override func visit(_ node: SwitchCaseListSyntax) -> SyntaxVisitorContinueKind {
-        guard node.count > 1 else { return .visitChildren }
+        guard extended, node.count > 1 else { return .visitChildren }
         for index in node.indices {
             guard let entry = node[index].as(SwitchCaseSyntax.self), entry.label.is(SwitchCaseLabelSyntax.self) else { continue }
             change(entry, "case.remove", "", throughTrivia: entry.trailingTrivia == .space)
@@ -170,6 +171,7 @@ final class FlowVisitor: FlowBranches {
     }
 
     override func visit(_ node: BreakStmtSyntax) -> SyntaxVisitorContinueKind {
+        redirect(node)
         change(node, "break.remove", "()")
         return .visitChildren
     }

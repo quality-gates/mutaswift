@@ -4,7 +4,14 @@ class OptionalVisitor: ExtendedVisitor {
     private var optionals = [[String: String]()]
 
     override func visit(_ node: CodeBlockSyntax) -> SyntaxVisitorContinueKind {
-        optionals.append([:])
+        var scope = [String: String]()
+        if let function = node.parent?.as(FunctionDeclSyntax.self) {
+            for parameter in function.signature.parameterClause.parameters {
+                let name = parameter.secondName ?? parameter.firstName
+                scope[name.text] = parameter.type.as(OptionalTypeSyntax.self)?.wrappedType.trimmedDescription ?? ""
+            }
+        }
+        optionals.append(scope)
         return .visitChildren
     }
 
@@ -21,7 +28,8 @@ class OptionalVisitor: ExtendedVisitor {
     }
 
     override func visit(_ node: DeclReferenceExprSyntax) -> SyntaxVisitorContinueKind {
-        guard node.parent?.is(MemberAccessExprSyntax.self) != true,
+        guard extended || node.parent?.parent?.is(OptionalBindingConditionSyntax.self) == true,
+              node.parent?.is(MemberAccessExprSyntax.self) != true,
               let type = optionals.reversed().lazy.compactMap({ $0[node.baseName.text] }).first,
               !type.isEmpty else { return .visitChildren }
         change(node, "optional.none", "Optional<\(type)>.none")

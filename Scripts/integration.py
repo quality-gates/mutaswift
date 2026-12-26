@@ -17,10 +17,13 @@ with tempfile.TemporaryDirectory() as tmp:
     package = Path(tmp) / 'Pricing'
     shutil.copytree(root / 'Benchmarks/Fixture', package, ignore=shutil.ignore_patterns('.build'))
     plan = run('--dry-run')
-    assert len(plan) == len({m['id'] for m in plan}) == 31
+    assert len(plan) == len({m['id'] for m in plan}) == 43
+    extended = run('--dry-run', '--extended')
+    assert all(edit in extended for edit in plan)
+    assert len({m['id'] for m in extended}) == len(extended)
     regular = run('--update-baseline', '--logger-gitlab', '--logger-summary-json')
     assert [r['mutation'] for r in regular['results']] == plan
-    assert regular['summary']['killedCount'] == 29
+    assert regular['summary']['killedCount'] == 41
     issues = json.loads((package / 'mutaswift-gitlab.json').read_text())
     assert len(issues) == 2
     assert json.loads((package / 'mutaswift-summary.json').read_text()) == regular['summary']
@@ -29,7 +32,7 @@ with tempfile.TemporaryDirectory() as tmp:
     replay = run('--run-mutant-id', issues[0]['fingerprint'], '--fail-on-escaped', expected=4)
     assert len(replay['results']) == 1 and replay['results'][0]['outcome'] == 'survived'
     wide = run('--exhaustive', '--min-msi', '100', expected=4)
-    assert len(wide['results']) == 58 and wide['summary']['killedCount'] == 54
+    assert len(wide['results']) == 70 and wide['summary']['killedCount'] == 66
     assert wide['summary']['escapedCount'] == 4
     print('XCTest, replay, baseline, reporting, gates and exhaustive catalog passed', flush=True)
     tests, = (package / 'Tests').rglob('*.swift')

@@ -55,11 +55,11 @@ private final class Rows: @unchecked Sendable {
 }
 
 private extension Edit {
-    static let expressions: Set<String> = [
-        "extended.comparison.true", "extended.comparison.false", "extended.condition.negate",
-        "extended.integer.negate", "extended.integer.boundary", "extended.float.boundary",
-        "extended.operand.left", "extended.operand.right", "extended.operand.swap"
-    ]
+    static let expressions = Set([
+        "extended.condition.negate", "extended.empty", "extended.cancelled", "extended.assignment.remove",
+        "extended.integer.boundary", "extended.float.boundary",
+        "extended.optional.none", "extended.bypass", "extended.text"
+    ]).union(DefaultCatalog.expressions.map { "extended." + $0 })
 
     var batchable: Bool {
         !mutation.kind.hasPrefix("extended.") || Self.expressions.contains(mutation.kind)

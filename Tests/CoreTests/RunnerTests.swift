@@ -26,8 +26,8 @@ final class RunnerTests: XCTestCase {
                                        withDestinationURL: root.appendingPathComponent("Tests/Test.swift"))
         let files = try project.swiftFiles(in: "Sources")
         XCTAssertEqual(files, ["Sources/A.swift","Sources/Sub/B.swift"])
-        XCTAssertEqual(try project.mutations().map(\.path), files.flatMap { [$0,$0] })
-        XCTAssertEqual(try project.mutations(exhaustive: true).count, 10)
+        XCTAssertEqual(try project.mutations().map(\.path), files.flatMap { Array(repeating: $0, count: 4) })
+        XCTAssertEqual(try project.mutations(exhaustive: true).count, 14)
         let scratch = try project.isolated { copy in
             XCTAssertNotEqual(copy.root, root)
             XCTAssertFalse(manager.fileExists(atPath: copy.root.appendingPathComponent(".build").path))

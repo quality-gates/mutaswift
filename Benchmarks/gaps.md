@@ -1,15 +1,17 @@
 # Swift mutation examples
 
-Use `--extended` to check whether your tests catch changes to Swift expressions and control flow. For example, mutaswift can replace `a && b` with `a != b`. If both inputs are `true`, the original returns `true` and the mutant returns `false`. A test that expects `true` for that input catches the change.
+Suppose a function returns `units >= 3 && member`. If you test only large orders, the tests may still pass when the first comparison always returns `true`. Try a member who orders two units and check that the function returns `false`.
 
 To preview edits without running tests, use the bundled [Pricing package](Fixture). From the root of a [mutaswift checkout](../README.md#try-it-on-a-sample-package) on macOS with Xcode installed, run
 
 ```sh
 swift build -c release
-.build/release/mutaswift --dry-run --extended --enable 'extended.*' Benchmarks/Fixture
+.build/release/mutaswift --dry-run --enable extended.comparison.true Benchmarks/Fixture
 ```
 
 Look for `extended.comparison.true` in the JSON output. It replaces `units >= 3` with `true` in [Pricing.swift](Fixture/Sources/Pricing/Pricing.swift#L2). To preview edits in your own package, replace `Benchmarks/Fixture` with the directory containing your `Package.swift`.
+
+**Default** marks edits you get without flags. Add `--extended` for the other examples. For instance, that flag lets mutaswift replace `a && b` with `a != b`. When both inputs are true, only the original expression returns true.
 
 The examples below mark the original fragment with `« »` and show its replacement after the arrow. `∅` means delete the fragment. An edit that changes the result here may leave your package’s behavior unchanged.
 
@@ -26,61 +28,61 @@ The examples below mark the original fragment with `« »` and show its replacem
 
 ## Operators and values
 
-- `return «3 < 4»` → `false`
-- `return «3 == 4»` → `true`
+- `return «3 < 4»` → `false` **Default**
+- `return «3 == 4»` → `true` **Default**
 - `let a = true; return «a»` → `!a`
 - `let a = true, b = true; return a «&&» b` → `!=`
 - `let a = true, b = false; return a «||» b` → `==`
-- `return «9 - 4»` → `4 - 9`
-- `return «9 / 4»` → `4 / 9`
-- `return «9 % 4»` → `4 % 9`
-- `return «9 + 4»` → `9`
-- `return «9 * 4»` → `4`
-- `return «8»` → `-8`
+- `return «9 - 4»` → `4 - 9` **Default**
+- `return «9 / 4»` → `4 / 9` **Default**
+- `return «9 % 4»` → `4 % 9` **Default**
+- `return «9 + 4»` → `9` **Default**
+- `return «9 * 4»` → `4` **Default**
+- `return «8»` → `-8` **Default**
 - `return «6»` → `~6`
 - `return «9»` → `Int.max`
 - `return «7»` → `Int.min`
-- `return «2.75»` → `0.0`
-- `return «2.75»` → `2.75.nextUp`
-- `return «2.75»` → `2.75.nextDown`
+- `return «2.75»` → `0.0` **Default**
+- `return «2.75»` → `2.75.nextUp` **Default**
+- `return «2.75»` → `2.75.nextDown` **Default**
 - `return «2.75»` → `Double.infinity`
 - `return «2.75»` → `Double.nan`
-- `return 2.75.rounded(«.down»)` → `.up`
+- `return 2.75.rounded(«.down»)` → `.up` **Default**
 - `return «Int(2.75)»` → `Int(2.75.rounded())`
-- `return Int8(«clamping»: 260)` → `truncatingIfNeeded`
+- `return Int8(«clamping»: 260)` → `truncatingIfNeeded` **Default**
 - `return 3 «&+» 4` → `&*`
 - `return 7 «&-» 2` → `&*`
 - `return 7 «&*» 2` → `&-`
-- `return 1 «<<» 65` → `&<<`
-- `return 8 «>>» 65` → `&>>`
-- `var x = 6; x «&+=» 2; return x` → `&-=`
-- `var x = 6; x «&-=» 2; return x` → `&*=`
-- `var x = 6; x «&*=» 2; return x` → `&+=`
-- `var x = 6; x «&<<=» 2; return x` → `&>>=`
-- `var x = 6; x «&>>=» 2; return x` → `&<<=`
+- `return 1 «<<» 65` → `&<<` **Default**
+- `return 8 «>>» 65` → `&>>` **Default**
+- `var x = 6; x «&+=» 2; return x` → `&-=` **Default**
+- `var x = 6; x «&-=» 2; return x` → `&*=` **Default**
+- `var x = 6; x «&*=» 2; return x` → `&+=` **Default**
+- `var x = 6; x «&<<=» 2; return x` → `&>>=` **Default**
+- `var x = 6; x «&>>=» 2; return x` → `&<<=` **Default**
 - `var x = 6; x «+=» 2; return x` → `*=`
 - `var x = 6; x «*=» 2; return x` → `%=`
 - `var x = 6; x «|=» 2; return x` → `^=`
 - `var x = 6; «x = 8»; return x` → `()`
-- `var x = 6; «x += 8»; return x` → `()`
+- `var x = 6; «x += 8»; return x` → `()` **Default**
 - `var x = 6; x «=» 8; return x` → `+=`
 
 ## Ranges and control flow
 
-- `return Array(2«...»4)` → `..<`
-- `return Array(2«..<»4)` → `...`
-- `return Array([2,3,4][«...1»])` → `..<1`
-- `return Array(stride(from: 1, «through»: 5, by: 2))` → `to`
-- `return Array(stride(from: 1, to: 5, by: «2»))` → `-2`
+- `return Array(2«...»4)` → `..<` **Default**
+- `return Array(2«..<»4)` → `...` **Default**
+- `return Array([2,3,4][«...1»])` → `..<1` **Default**
+- `return Array(stride(from: 1, «through»: 5, by: 2))` → `to` **Default**
+- `return Array(stride(from: 1, to: 5, by: «2»))` → `-2` **Default**
 - `var x = 0; for i in «[1,2]» { x += i }; return x` → `[Int]()`
 - `var x = 0; for i in «[1,2]» { x = i }; return x` → `[1,2].reversed()`
-- `var x = 0; for i in «[1,2]» { x += i }; return x` → `[1,2].prefix(1)`
-- `var x = 0; for i in [1,2] where «i > 1» { x += i }; return x` → `true`
-- `var x = 0; for i in [1,2] { if i == 1 { «continue» }; x += i }; return x` → `break`
+- `var x = 0; for i in «[1,2]» { x += i }; return x` → `[1,2].prefix(1)` **Default**
+- `var x = 0; for i in [1,2] where «i > 1» { x += i }; return x` → `true` **Default**
+- `var x = 0; for i in [1,2] { if i == 1 { «continue» }; x += i }; return x` → `break` **Default**
 - `var x = 0; for i in [1,2] { x += i; «break» }; return x` → `()`
 - `var x = 0; «while» x < 2 { x += 1 }; return x` → `if`
 - `var x = 0; «repeat { x += 1 } while x > 1»; return x` → `while x > 1 { x += 1 }`
-- `var x = 0; do { «defer { x += 2 }»; x += 1 }; return x` → `()`
+- `var x = 0; do { «defer { x += 2 }»; x += 1 }; return x` → `()` **Default**
 - `var x = 0; do { «defer { x *= 2 }»; x += 1 }; return x` → `x *= 2`
 - `let x = 3; if «x > 2» { return 8 }; return 9` → `!(x > 2)`
 - `let x = 3; guard «x < 2» else { return 8 }; return 9` → `!(x < 2)`
@@ -96,19 +98,19 @@ The examples below mark the original fragment with `« »` and show its replacem
 
 - `let x: Int? = 2; return «x» as Any` → `Optional<Int>.none`
 - `let x: Int? = nil; return «x» as Any` → `Optional.some(3)`
-- `let x: Int? = 2; if let y = «x» { return y }; return 7` → `Optional<Int>.none`
-- `let x: Int? = 2; guard let y = «x» else { return 7 }; return y` → `Optional<Int>.none`
+- `let x: Int? = 2; if let y = «x» { return y }; return 7` → `Optional<Int>.none` **Default**
+- `let x: Int? = 2; guard let y = «x» else { return 7 }; return y` → `Optional<Int>.none` **Default**
 - `let x: String? = "abc"; return «x»?.count as Any` → `Optional<String>.none`
 - `let x: Int? = nil; return «x ?? 9» as Any` → `x`
 - `let x: Int? = 2; return «x!»` → `(x ?? 0) + 1`
-- `let x: Int? = 2; return x.map { «$0 * 3» } as Any` → `$0`
+- `let x: Int? = 2; return x.map { «$0 * 3» } as Any` → `$0` **Default**
 - `let x: Int? = 2; return x.flatMap { value in «Optional(value)» } as Int? as Any` → `nil`
 - `let x: Any = 2; return x is «Int»` → `String`
 - `let x: Any = 2; return x as? «Int» as Any` → `String`
 - `enum E: Error { case bad }; func g() throws -> Int { «throw E.bad» }; return (try? g()) as Any` → `return 2`
 - `enum E: Error { case bad }; do { throw E.bad } catch { return «2» }` → `7`
-- `enum E: Error { case bad }; let x: Result<Int,E> = «.success(2)»; return (try? x.get()) as Any` → `.failure(.bad)`
-- `enum E: Error { case bad }; let x: Result<Int,E> = .success(2); return try! x.map { «$0 + 3» }.get()` → `$0`
+- `enum E: Error { case bad }; let x: Result<Int,E> = «.success(2)»; return (try? x.get()) as Any` → `.failure(.bad)` **Default**
+- `enum E: Error { case bad }; let x: Result<Int,E> = .success(2); return try! x.map { «$0 + 3» }.get()` → `$0` **Default**
 - `enum E: Error { case bad }; func g() throws -> Int { throw E.bad }; return «(try? g()) ?? 7»` → `2`
 
 ## Calls, closures and data flow
@@ -129,42 +131,42 @@ The examples below mark the original fragment with `« »` and show its replacem
 - `struct P { let x,y: Int }; return [P(x: 2,y: 3)].map(\.«x»)` → `y`
 - `enum E { case a,b }; let x: E = «.a»; return x == .a` → `.b`
 - `enum E: Int { case a = «2» }; return E.a.rawValue` → `3`
-- `let f: (Int,Int) -> Int = { «$0 - $1» }; return f(2,3)` → `$1 - $0`
+- `let f: (Int,Int) -> Int = { «$0 - $1» }; return f(2,3)` → `$1 - $0` **Default**
 - `var x = 2; let f = { «[x] in »x }; x = 4; return f()` → `∅`
 - `var x = 2; let f = { x += 1 }; «f()»; return x` → `()`
-- `struct P { var x = 2 { didSet { «y += 1» } }; var y = 0 }; var p = P(); p.x = 3; return p.y` → `()`
+- `struct P { var x = 2 { didSet { «y += 1» } }; var y = 0 }; var p = P(); p.x = 3; return p.y` → `()` **Default**
 
 ## Collections and sequences
 
-- `return [2,3,4].filter { «$0 > 2» }` → `!($0 > 2)`
-- `return «[2,3,4].filter { $0 > 2 }»` → `[2,3,4]`
-- `return [2,3,4].«allSatisfy» { $0 > 2 }` → `contains`
-- `return [2,3,4].«firstIndex»(where: { $0 > 2 }) as Any` → `lastIndex`
-- `return [2,3,4].«prefix»(while: { $0 < 4 })` → `drop`
-- `return [2,3,4].reduce(2, «+»)` → `*`
+- `return [2,3,4].filter { «$0 > 2» }` → `!($0 > 2)` **Default**
+- `return «[2,3,4].filter { $0 > 2 }»` → `[2,3,4]` **Default**
+- `return [2,3,4].«allSatisfy» { $0 > 2 }` → `contains` **Default**
+- `return [2,3,4].«firstIndex»(where: { $0 > 2 }) as Any` → `lastIndex` **Default**
+- `return [2,3,4].«prefix»(while: { $0 < 4 })` → `drop` **Default**
+- `return [2,3,4].reduce(2, «+»)` → `*` **Default**
 - `return [2,3,4].reduce(«2», +)` → `8`
-- `return [2,3,4].sorted(by: «<»)` → `>`
+- `return [2,3,4].sorted(by: «<»)` → `>` **Default**
 - `return Array(«[2,3].reversed()»)` → `[2,3]`
-- `return [2,3].map { «$0 * 2» }` → `$0`
+- `return [2,3].map { «$0 * 2» }` → `$0` **Default**
 - `return ["2","a"].«compactMap» { Int($0) }` → `map`
 - `return [[2],[3]].«flatMap» { $0 }` → `map`
 - `return Array(zip(«[2,3],[4,5]»)).map { $0.0 }` → `[4,5],[2,3]`
 - `return [3,2].enumerated().map { $0.«offset» }` → `element`
 - `return «[3,2].count»` → `[3,2].count - 1`
-- `return «[3,2].isEmpty»` → `![3,2].isEmpty`
+- `return «[3,2].isEmpty»` → `![3,2].isEmpty` **Default**
 - `return [3,2,4][«0»]` → `2`
 - `return [«3, »2,4]` → `∅`
 - `return [«3,2»,4]` → `2,3`
 - `return [3,2«,4»]` → `,4,4`
-- `var x = [3,2]; return x.«removeFirst»()` → `removeLast`
-- `var x = [3,2]; x.«append(4)»; return x` → `insert(4, at: 0)`
+- `var x = [3,2]; return x.«removeFirst»()` → `removeLast` **Default**
+- `var x = [3,2]; x.«append(4)»; return x` → `insert(4, at: 0)` **Default**
 - `var x = [3,2]; «x.removeAll()»; return x` → `x.removeLast()`
-- `return Set([2,3]).«union»([3,4]).sorted()` → `intersection`
-- `return Set([2,3]).«intersection»([3,4]).sorted()` → `symmetricDifference`
-- `return Set([2,3]).«subtracting»([3,4]).sorted()` → `union`
-- `return Set([2]).«isSubset»(of: [2,3])` → `isSuperset`
-- `return Set([2]).«isSubset»(of: [2])` → `isStrictSubset`
-- `return [2:3].merging([2:4]) { old,new in «old» }[2] as Any` → `new`
+- `return Set([2,3]).«union»([3,4]).sorted()` → `intersection` **Default**
+- `return Set([2,3]).«intersection»([3,4]).sorted()` → `symmetricDifference` **Default**
+- `return Set([2,3]).«subtracting»([3,4]).sorted()` → `union` **Default**
+- `return Set([2]).«isSubset»(of: [2,3])` → `isSuperset` **Default**
+- `return Set([2]).«isSubset»(of: [2])` → `isStrictSubset` **Default**
+- `return [2:3].merging([2:4]) { old,new in «old» }[2] as Any` → `new` **Default**
 - `return [«2:3, »4:5].count` → `∅`
 - `return [2:3,4:5][«2»] as Any` → `4`
 - `var x = [2:3]; «x[2] = 4»; return x[2] as Any` → `x[2] = nil`
@@ -173,31 +175,31 @@ The examples below mark the original fragment with `« »` and show its replacem
 ## Text, Unicode and Foundation
 
 - `return «"a"»` → `""`
-- `return «""»` → `" "`
-- `return "« hello »"` → `hello`
-- `return «"ab" + "cd"»` → `"ab"`
-- `return «"ab" + "cd"»` → `"cd" + "ab"`
+- `return «""»` → `" "` **Default**
+- `return "« hello »"` → `hello` **Default**
+- `return «"ab" + "cd"»` → `"ab"` **Default**
+- `return «"ab" + "cd"»` → `"cd" + "ab"` **Default**
 - `let x = 3; return "v«\(x)»!"` → `∅`
 - `let x = 3, y = 8; return "v\(«x»)"` → `y`
-- `return ["a","b"].joined(«separator: ","»)` → `∅`
-- `return "a,,b".split(separator: ","«, omittingEmptySubsequences: false»)` → `∅`
+- `return ["a","b"].joined(«separator: ","»)` → `∅` **Default**
+- `return "a,,b".split(separator: ","«, omittingEmptySubsequences: false»)` → `∅` **Default**
 - `return "aaa".replacingOccurrences(of: «"a", with: "b"»)` → `"b", with: "a"`
-- `return "ABC".compare("abc", options: «.caseInsensitive»).rawValue` → `[]`
-- `return " a ".trimmingCharacters(in: «.whitespaces»)` → `.newlines`
-- `return "👩‍🚀".«count»` → `utf8.count`
-- `return "🙂".«count»` → `utf16.count`
-- `return "e\u{301}".«count»` → `unicodeScalars.count`
-- `return "a1".range(of: "«[0-9]»", options: .regularExpression) != nil` → `^[0-9]`
-- `return "a1".range(of: "[0-9]«+»", options: .regularExpression) != nil` → `{2}`
-- `return "a1".range(of: "«[0-9]»", options: .regularExpression) != nil` → `[A-Z]`
-- `return "a1".range(of: "[0-9]", options: «.regularExpression») != nil` → `[]`
-- `return Date(timeIntervalSince1970: 9).«timeIntervalSince1970»` → `timeIntervalSinceReferenceDate`
-- `return Date(timeIntervalSince1970: 9).addingTimeInterval(«2»).timeIntervalSince1970` → `-2`
-- `return URL(fileURLWithPath: "/a/b.txt").«lastPathComponent»` → `pathExtension`
-- `return Data(repeating: 7, count: 60).base64EncodedString(options: «.lineLength64Characters»).count` → `[]`
-- `return String(15, radix: «16»)` → `10`
-- `return String(15, radix: 16, uppercase: «1 == 1»)` → `false`
-- `return Duration.«seconds»(2)` → `milliseconds`
+- `return "ABC".compare("abc", options: «.caseInsensitive»).rawValue` → `[]` **Default**
+- `return " a ".trimmingCharacters(in: «.whitespaces»)` → `.newlines` **Default**
+- `return "👩‍🚀".«count»` → `utf8.count` **Default**
+- `return "🙂".«count»` → `utf16.count` **Default**
+- `return "e\u{301}".«count»` → `unicodeScalars.count` **Default**
+- `return "a1".range(of: "«[0-9]»", options: .regularExpression) != nil` → `^[0-9]` **Default**
+- `return "a1".range(of: "[0-9]«+»", options: .regularExpression) != nil` → `{2}` **Default**
+- `return "a1".range(of: "«[0-9]»", options: .regularExpression) != nil` → `[A-Z]` **Default**
+- `return "a1".range(of: "[0-9]", options: «.regularExpression») != nil` → `[]` **Default**
+- `return Date(timeIntervalSince1970: 9).«timeIntervalSince1970»` → `timeIntervalSinceReferenceDate` **Default**
+- `return Date(timeIntervalSince1970: 9).addingTimeInterval(«2»).timeIntervalSince1970` → `-2` **Default**
+- `return URL(fileURLWithPath: "/a/b.txt").«lastPathComponent»` → `pathExtension` **Default**
+- `return Data(repeating: 7, count: 60).base64EncodedString(options: «.lineLength64Characters»).count` → `[]` **Default**
+- `return String(15, radix: «16»)` → `10` **Default**
+- `return String(15, radix: 16, uppercase: «1 == 1»)` → `false` **Default**
+- `return Duration.«seconds»(2)` → `milliseconds` **Default**
 
 ## Dispatch, lifetime and structured data
 
@@ -216,12 +218,12 @@ The examples below mark the original fragment with `« »` and show its replacem
 - `async let x = 2; async let y = 3; return await «x»` → `y`
 - `let t = Task { 2 }; return «await t.value»` → `0`
 - `let t = Task { 2 }; «t.cancel()»; return t.isCancelled` → `()`
-- `let t = Task { 2 }; return «t.isCancelled»` → `!t.isCancelled`
+- `let t = Task { 2 }; return «t.isCancelled»` → `!t.isCancelled` **Default**
 - `return await withTaskGroup(of: Int.self) { group in «group.addTask { 2 }»; var sum = 0; for await v in group { sum += v }; return sum }` → `()`
 - `return await withTaskGroup(of: Int.self) { group in «group.cancelAll()»; return group.isCancelled }` → `()`
 - `return await withCheckedContinuation { c in c.resume(returning: «2») } as Int` → `8`
 - `let stream = AsyncStream<Int> { c in «c.yield(2)»; c.finish() }; var sum = 0; for await x in stream { sum += x }; return sum` → `()`
-- `let stream = AsyncStream<Int>(bufferingPolicy: .«bufferingNewest»(1)) { c in c.yield(2); c.yield(3); c.finish() }; var sum = 0; for await x in stream { sum += x }; return sum` → `bufferingOldest`
+- `let stream = AsyncStream<Int>(bufferingPolicy: .«bufferingNewest»(1)) { c in c.yield(2); c.yield(3); c.finish() }; var sum = 0; for await x in stream { sum += x }; return sum` → `bufferingOldest` **Default**
 - `let stream = AsyncStream<Int> { c in c.yield(2); c.yield(3); c.finish() }; var sum = 0; for await x in stream { sum += x; «break» }; return sum` → `()`
 - `actor A { var x = 2; func add() { x += 1 } }; let a = A(); «await a.add()»; return await a.x` → `()`
 - `actor A { var x = 2; func add() { x += 1 } }; let a = A(); «await a.add()»; return await a.x` → `await a.add(); await a.add()`
@@ -262,6 +264,6 @@ The script checks which catalog flags produce each exact edit. It compiles the o
 
 ## How the list was assembled
 
-The starting point was the SwiftSyntax visitor. I compared it with [SwiftMutator’s operator catalog](https://github.com/Joseph-Cursio/SwiftMutator/blob/09216c1641ba8ccdda0c41f50f79768d03a0899f/Docs/mutation_operators.md), [swift-mutants’ rule tables](https://github.com/P4suta/swift-mutants/blob/434ecb71cf392a3f0f1c480f09a2418e944bfd37/Sources/SwiftMutantsDiscover/RuleTables.swift) and [swift-mutation-testing](https://github.com/ericodx/swift-mutation-testing/blob/v1.7.1/README.md). Those references suggest alternatives to test. The counts above come from running mutaswift itself.
+The starting point was the SwiftSyntax visitor. I compared it with [SwiftMutator’s operator catalog](https://github.com/Joseph-Cursio/SwiftMutator/blob/09216c1641ba8ccdda0c41f50f79768d03a0899f/Docs/mutation_operators.md), [swift-mutants’ rule tables](https://github.com/P4suta/swift-mutants/blob/434ecb71cf392a3f0f1c480f09a2418e944bfd37/Sources/SwiftMutantsDiscover/RuleTables.swift) and [swift-mutation-testing](https://github.com/ericodx/swift-mutation-testing/blob/v1.7.1/README.md). Those references suggest alternatives to test.
 
 The language review covered [advanced operators](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/advancedoperators/), [control flow](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/controlflow/), [optional chaining](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/optionalchaining/), [error handling](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/errorhandling/) and [concurrency](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/concurrency/).

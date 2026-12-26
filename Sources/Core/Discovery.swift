@@ -12,16 +12,18 @@ func discover(_ source: String, path: String, exhaustive: Bool = false, extended
     let tree = OperatorTable.standardOperators.foldAll(file) { _ in }
     let visitor = Discovery(path: path, tree: tree, exhaustive: exhaustive)
     visitor.walk(tree)
-    if extended {
-        let rules: [ExtendedVisitor] = [
-            FlowVisitor(path: path, tree: tree), LibraryVisitor(path: path, tree: tree),
-            BindingVisitor(path: path, tree: tree), EffectVisitor(path: path, tree: tree)
-        ]
-        var seen = Set(visitor.mutations.map { Patch($0) })
-        for rule in rules {
-            rule.walk(tree)
-            visitor.mutations += rule.changes.filter { seen.insert(Patch($0)).inserted }
-        }
+    let locations = visitor.locations
+    var rules: [ExtendedVisitor] = [
+        FlowVisitor(path: path, locations: locations, extended: extended),
+        LibraryVisitor(path: path, locations: locations, extended: extended)
+    ]
+    if extended { rules.append(BindingVisitor(path: path, locations: locations, extended: true)) }
+    rules.append(EffectVisitor(path: path, locations: locations, extended: extended))
+    rules.append(ValueEdits(path: path, locations: locations, extended: extended))
+    var seen = Set(visitor.mutations.map { Patch($0) })
+    for rule in rules {
+        rule.walk(tree)
+        visitor.mutations += rule.changes.filter { seen.insert(Patch($0)).inserted }
     }
     guard source.contains("mutator-disable-next-line") else { return visitor.mutations }
     return applyDirectives(visitor.mutations, tree: tree, locations: visitor.locations)

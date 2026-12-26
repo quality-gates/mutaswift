@@ -22,10 +22,10 @@ final class BatchTests: XCTestCase {
             singles.append(edit.id)
             return ResultRow(mutation: edit.mutation, outcome: .survived)
         }
-        XCTAssertEqual(batches, [[1, 2], [3, 5]])
-        XCTAssertEqual(singles, [0, 4, 6])
+        XCTAssertEqual(batches, [[1, 2], [3, 5], [6]])
+        XCTAssertEqual(singles, [0, 4])
         XCTAssertEqual(rows.map(\.mutation), sites.map(\.mutation))
-        XCTAssertEqual(rows.map(\.outcome), [.survived, .killed, .killed, .killed, .survived, .killed, .survived])
+        XCTAssertEqual(rows.map(\.outcome), [.survived, .killed, .killed, .killed, .survived, .killed, .killed])
     }
 
     func testOnlyKnownExpressionsJoinSchema() throws {

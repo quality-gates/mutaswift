@@ -8,7 +8,7 @@ final class SelectionTests: XCTestCase {
         let first = true
         let next = true // mutator-disable-next-line *
         let omitted = 2
-        // mutator-disable-next-line comparison, integer.dec*
+        // mutator-disable-next-line comparison, extended.comparison.*, integer.dec*, extended.integer.negate
         let valid = a < 7
         // mutator-disable-next-lineXYZ
         let last = false
