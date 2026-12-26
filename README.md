@@ -101,3 +101,7 @@ From a clean checkout on macOS, use Xcode, Git and Python 3.9+ with assertions e
 * `make verify` runs the unit tests, integration checks, [messwift](https://github.com/quality-gates/messwift) and mutation testing on mutaswift itself. Build messwift in a sibling checkout or set `MESSWIFT` to the executable path.
 
 See the [production scores](Evidence/verification.md) and [tool comparison](Benchmarks/comparison.md). The comparison measures one sample package on one machine.
+
+## License
+
+mutaswift is available under the [MIT License](LICENSE).
