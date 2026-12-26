@@ -20,7 +20,7 @@ let host = ProcessInfo.processInfo.environment["SWIFT_HOST_LIB"] ?? {
 }()
 let settings: [SwiftSetting] = [.unsafeFlags(["-I", host])]
 let package = Package(
-    name: "mutaswift", platforms: [.macOS(.v13)],
+    name: "mutaswift", platforms: [.macOS(.v14)],
     targets: [
         .target(name: "Core", swiftSettings: settings, linkerSettings: [
             .unsafeFlags(["-L", host, "-Xlinker", "-rpath", "-Xlinker", host])
