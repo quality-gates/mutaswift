@@ -107,6 +107,8 @@ private class Operators: MutationVisitor {
     override func visit(_ node: TernaryExprSyntax) -> SyntaxVisitorContinueKind {
         emit(node, "ternary.then", node.thenExpression.trimmedDescription)
         emit(node, "ternary.else", node.elseExpression.trimmedDescription)
+        let swap = "\(node.condition.trimmedDescription) ? \(node.elseExpression.trimmedDescription) : \(node.thenExpression.trimmedDescription)"
+        emit(node, "ternary.swap", swap)
         return .visitChildren
     }
 }
@@ -133,7 +135,72 @@ private class Branches: Operators {
     }
 }
 
-private final class Discovery: Branches {
+private class Calls: Branches {
+    static let replacements = [
+        "uppercased": "lowercased", "lowercased": "uppercased",
+        "hasPrefix": "hasSuffix", "hasSuffix": "hasPrefix",
+        "dropFirst": "dropLast", "dropLast": "dropFirst",
+        "prefix": "suffix", "suffix": "prefix",
+        "min": "max", "max": "min"
+    ]
+    static let sideEffects: Set<String> = [
+        "append", "removeAll", "sort", "reverse", "shuffle", "toggle",
+        "formUnion", "formIntersection", "subtract", "swapAt"
+    ]
+
+    override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
+        if let member = node.calledExpression.as(MemberAccessExprSyntax.self) {
+            method(node, member)
+        } else if let name = node.calledExpression.as(DeclReferenceExprSyntax.self) {
+            function(node, name)
+        }
+        return .visitChildren
+    }
+
+    func method(_ call: FunctionCallExprSyntax, _ member: MemberAccessExprSyntax) {
+        let name = member.declName.baseName.text
+        if Self.sideEffects.contains(name), call.parent?.is(CodeBlockItemSyntax.self) == true {
+            emit(call, "call.remove", "()")
+        }
+        if let other = Self.replacements[name], call.arguments.first?.label == nil {
+            var variant = member
+            variant.declName.baseName.tokenKind = .identifier(other)
+            emit(call, "method", call.with(\.calledExpression, ExprSyntax(variant)).trimmedDescription)
+        }
+    }
+
+    func function(_ call: FunctionCallExprSyntax, _ reference: DeclReferenceExprSyntax) {
+        let name = reference.baseName.text
+        if name == "min" || name == "max" {
+            var variant = reference
+            variant.baseName.tokenKind = .identifier(name == "min" ? "max" : "min")
+            emit(call, "extremum", call.with(\.calledExpression, ExprSyntax(variant)).trimmedDescription)
+        }
+    }
+
+    override func visit(_ node: MemberAccessExprSyntax) -> SyntaxVisitorContinueKind {
+        let name = node.declName.baseName.text
+        if node.base != nil, name == "first" || name == "last" {
+            var variant = node
+            variant.declName.baseName.tokenKind = .identifier(name == "first" ? "last" : "first")
+            if let call = node.parent?.as(FunctionCallExprSyntax.self), call.calledExpression.id == node.id {
+                emit(call, "collection", call.with(\.calledExpression, ExprSyntax(variant)).trimmedDescription)
+            } else {
+                emit(node, "collection", variant.trimmedDescription)
+            }
+        }
+        return .visitChildren
+    }
+
+    override func visit(_ node: TryExprSyntax) -> SyntaxVisitorContinueKind {
+        if node.questionOrExclamationMark?.text == "?" {
+            emit(node, "try.optional", "nil")
+        }
+        return .visitChildren
+    }
+}
+
+private final class Discovery: Calls {
     override func visit(_ node: BooleanLiteralExprSyntax) -> SyntaxVisitorContinueKind {
         emit(node, "boolean", node.literal.text == "true" ? "false" : "true")
         return .skipChildren
@@ -141,10 +208,11 @@ private final class Discovery: Branches {
 
     override func visit(_ node: IntegerLiteralExprSyntax) -> SyntaxVisitorContinueKind {
         let value = node.literal.text.filter { $0 != "_" }
-        if let integer = Int(value), integer > 0 {
+        guard let integer = parseInteger(value) else { return .skipChildren }
+        if integer > 0 {
             emit(node, "integer.decrement", String(integer - 1))
         }
-        if let integer = Int(value), integer < Int.max {
+        if integer < Int.max {
             emit(node, "integer.increment", String(integer + 1))
         }
         return .skipChildren
@@ -169,5 +237,14 @@ private final class Discovery: Branches {
     override func visit(_ node: DictionaryExprSyntax) -> SyntaxVisitorContinueKind {
         if case .elements = node.content { emit(node, "dictionary", "[:]") }
         return .visitChildren
+    }
+}
+
+private func parseInteger(_ text: String) -> Int? {
+    switch text.prefix(2) {
+    case "0x": return Int(text.dropFirst(2), radix: 16)
+    case "0o": return Int(text.dropFirst(2), radix: 8)
+    case "0b": return Int(text.dropFirst(2), radix: 2)
+    default: return Int(text)
     }
 }
