@@ -4,17 +4,34 @@
 
 For example, if a bitmask changes from `flags & 3` to `flags & 2` and the tests still pass, mutaswift shows you the file, line and replacement.
 
-mutaswift runs **SwiftPM packages** with XCTest or Swift Testing. Version 0.1.0 targets macOS 14 or later and requires Xcode with Swift 6. Standalone Xcode projects are unsupported. Linux is unverified.
+mutaswift runs **SwiftPM packages** with XCTest or Swift Testing. You need macOS 14 or later and Xcode 16 or newer with Swift 6. Standalone Xcode projects are unsupported. Linux is unverified.
+
+## Install with Homebrew
+
+Homebrew builds mutaswift from source using your selected Xcode toolchain.
+
+```sh
+brew install quality-gates/tap/mutaswift
+mutaswift --version
+```
+
+If Homebrew asks you to trust the formula, run `brew trust --formula quality-gates/tap/mutaswift` and repeat the install. After switching Xcode versions, run `brew reinstall quality-gates/tap/mutaswift` if the SwiftSyntax libraries no longer match.
+
+From a Swift package directory, run `mutaswift --coverage --quiet`. Only test packages you trust. Their manifests, plugins and tests run with your account’s permissions.
 
 ## Try it on a sample package
 
-Start in a directory where you want to clone the repository. Build with the same Xcode toolchain you’ll use to run the tests. Only test packages you trust. Their manifests, plugins and tests run with your account’s permissions.
+Clone the example into a new directory. If you installed with Homebrew, the following commands use that installation. Otherwise they build the CLI from the checkout.
 
 ```sh
-git clone --branch v0.1.0 --depth 1 https://github.com/quality-gates/mutaswift.git
+git clone --branch v0.1.1 --depth 1 https://github.com/quality-gates/mutaswift.git
 cd mutaswift
-swift build -c release
-M="$PWD/.build/release/mutaswift"
+if command -v mutaswift >/dev/null; then
+    M=mutaswift
+else
+    swift build -c release
+    M="$PWD/.build/release/mutaswift"
+fi
 "$M" --coverage --quiet Benchmarks/Fixture
 ```
 

@@ -11,6 +11,7 @@ struct UsageError: Error, CustomStringConvertible {
 enum Flag: String {
     case perTest = "--per-test"
     case exhaustive = "--exhaustive"
+    case version = "--version"
     case help = "--help"
     case dryRun = "--dry-run"
     case coverage = "--coverage"
@@ -109,6 +110,7 @@ struct Options {
       --logger-gitlab            Write mutaswift-gitlab.json for Code Quality
       --logger-github            Annotate survivors in GitHub Actions
       --logger-summary-json      Write mutaswift-summary.json
+      --version                  Show the mutaswift version
       --help, -h                 Show this help
     """
 
@@ -123,6 +125,7 @@ struct Options {
 
     var perTest: Bool { args.flags.contains(.perTest) }
     var exhaustive: Bool { args.flags.contains(.exhaustive) }
+    var version: Bool { args.flags.contains(.version) }
     var help: Bool { args.flags.contains(.help) }
     var dryRun: Bool { args.flags.contains(.dryRun) }
     var coverage: Bool { perTest || args.flags.contains(.coverage) || coveredMinimum > 0 }

@@ -9,6 +9,8 @@ final class PolicyTests: XCTestCase {
     func testDefaultsAndAliases() throws {
         let defaults = try Options([])
         XCTAssertEqual(defaults.package, ".")
+        XCTAssertFalse(defaults.version)
+        XCTAssertTrue(try Options(["--version"]).version)
         XCTAssertFalse(defaults.help)
         XCTAssertFalse(defaults.dryRun)
         XCTAssertFalse(defaults.coverage)

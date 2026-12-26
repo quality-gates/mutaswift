@@ -2,6 +2,10 @@ import Foundation
 
 public func main(_ args: [String]) throws -> Int32 {
     let options = try Options(args)
+    if options.version {
+        FileHandle.standardOutput.write(Data("mutaswift 0.1.1\n".utf8))
+        return 0
+    }
     if options.help {
         FileHandle.standardOutput.write(Data((Options.usage + "\n").utf8))
         return 0
