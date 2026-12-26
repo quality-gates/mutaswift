@@ -1,0 +1,173 @@
+import SwiftOperators
+import SwiftParser
+import SwiftSyntax
+
+enum DiscoveryError: Error {
+    case invalidSyntax(String)
+}
+
+func discover(_ source: String, path: String) throws -> [Mutation] {
+    let file = Parser.parse(source: source)
+    guard !file.hasError else { throw DiscoveryError.invalidSyntax(path) }
+    let tree = OperatorTable.standardOperators.foldAll(file) { _ in }
+    let visitor = Discovery(path: path, tree: tree)
+    visitor.walk(tree)
+    return visitor.mutations
+}
+
+private class MutationVisitor: SyntaxVisitor {
+    let path: String
+    let locations: SourceLocationConverter
+    var mutations: [Mutation] = []
+
+    init(path: String, tree: Syntax) {
+        self.path = path
+        locations = SourceLocationConverter(fileName: path, tree: tree)
+        super.init(viewMode: .sourceAccurate)
+    }
+
+    func emit(_ expression: some ExprSyntaxProtocol, _ kind: String, _ replacement: String) {
+        let start = expression.positionAfterSkippingLeadingTrivia
+        let position = locations.location(for: start)
+        mutations.append(Mutation(
+            path: path, line: position.line, column: position.column, kind: kind,
+            start: start.utf8Offset, end: expression.endPositionBeforeTrailingTrivia.utf8Offset,
+            replacement: replacement
+        ))
+    }
+
+    override func visit(_ node: IfConfigClauseSyntax) -> SyntaxVisitorContinueKind {
+        if let elements = node.elements { walk(elements) }
+        return .skipChildren
+    }
+
+    override func visit(_ node: EnumCaseDeclSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
+    override func visit(_ node: ExpressionPatternSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
+    override func visit(_ node: AttributeSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
+    override func visit(_ node: KeyPathExprSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
+    override func visit(_ node: MacroExpansionExprSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
+}
+
+private class Operators: MutationVisitor {
+    static let operators: [String: (String, [String])] = [
+        "==": ("comparison", ["!="]), "!=": ("comparison", ["=="]),
+        "===": ("comparison", ["!=="]), "!==": ("comparison", ["==="]),
+        "<": ("comparison", [">=", "<="]), "<=": ("comparison", [">", "<"]),
+        ">": ("comparison", ["<=", ">="]), ">=": ("comparison", ["<", ">"]),
+        "&&": ("logical", ["||"]), "||": ("logical", ["&&"]),
+        "+": ("arithmetic", ["-"]), "-": ("arithmetic", ["+"]),
+        "*": ("arithmetic", ["/"]), "/": ("arithmetic", ["*"]), "%": ("arithmetic", ["/"]),
+        "&+": ("overflow", ["&-"]), "&-": ("overflow", ["&+"]), "&*": ("overflow", ["&+"]),
+        "|": ("bitwise", ["&"]), "&": ("bitwise", ["|"]), "^": ("bitwise", ["&"]),
+        "<<": ("shift", [">>"]), ">>": ("shift", ["<<"]),
+        "&<<": ("shift", ["&>>"]), "&>>": ("shift", ["&<<"]),
+        "+=": ("assignment", ["-="]), "-=": ("assignment", ["+="]),
+        "*=": ("assignment", ["/="]), "/=": ("assignment", ["*="]),
+        "%=": ("assignment", ["/="]), "|=": ("assignment", ["&="]),
+        "&=": ("assignment", ["|="]), "^=": ("assignment", ["&="]),
+        "<<=": ("assignment", [">>="]), ">>=": ("assignment", ["<<="])
+    ]
+
+    override func visit(_ node: InfixOperatorExprSyntax) -> SyntaxVisitorContinueKind {
+        let symbol = node.operator.trimmedDescription
+        let left = node.leftOperand
+        let right = node.rightOperand
+        if symbol == "??" {
+            emit(node, "coalescing", right.trimmedDescription)
+        } else if let (kind, alternatives) = Self.operators[symbol] {
+            binary(node, kind, alternatives)
+            if kind == "logical" {
+                emit(node, "logical.left", left.trimmedDescription)
+                emit(node, "logical.right", right.trimmedDescription)
+            }
+        }
+        return .visitChildren
+    }
+
+    func binary(_ node: InfixOperatorExprSyntax, _ kind: String, _ alternatives: [String]) {
+        let left = node.leftOperand
+        let right = node.rightOperand
+        if node.operator.trimmedDescription.hasPrefix("+") && (isText(left) || isText(right)) { return }
+        for op in alternatives {
+            emit(node, kind, "\(left.trimmedDescription) \(op) \(right.trimmedDescription)")
+        }
+    }
+
+    func isText(_ node: ExprSyntax) -> Bool {
+        node.is(StringLiteralExprSyntax.self) || node.is(ArrayExprSyntax.self)
+    }
+
+    override func visit(_ node: PrefixOperatorExprSyntax) -> SyntaxVisitorContinueKind {
+        if ["!", "-", "~", "+"].contains(node.operator.text) {
+            emit(node, "prefix", node.expression.trimmedDescription)
+        }
+        return .visitChildren
+    }
+
+    override func visit(_ node: TernaryExprSyntax) -> SyntaxVisitorContinueKind {
+        emit(node, "ternary.then", node.thenExpression.trimmedDescription)
+        emit(node, "ternary.else", node.elseExpression.trimmedDescription)
+        return .visitChildren
+    }
+}
+
+private class Branches: Operators {
+    override func visit(_ node: ConditionElementSyntax) -> SyntaxVisitorContinueKind {
+        if case let .expression(condition) = node.condition, !condition.is(BooleanLiteralExprSyntax.self) {
+            emit(condition, "condition.false", "false")
+            if node.parent?.parent?.is(WhileStmtSyntax.self) == false {
+                emit(condition, "condition.true", "true")
+            }
+        }
+        return .visitChildren
+    }
+
+    override func visit(_ node: WhereClauseSyntax) -> SyntaxVisitorContinueKind {
+        emit(node.condition, "where", "false")
+        return .visitChildren
+    }
+
+    override func visit(_ node: RepeatStmtSyntax) -> SyntaxVisitorContinueKind {
+        emit(node.condition, "repeat", "false")
+        return .visitChildren
+    }
+}
+
+private final class Discovery: Branches {
+    override func visit(_ node: BooleanLiteralExprSyntax) -> SyntaxVisitorContinueKind {
+        emit(node, "boolean", node.literal.text == "true" ? "false" : "true")
+        return .skipChildren
+    }
+
+    override func visit(_ node: IntegerLiteralExprSyntax) -> SyntaxVisitorContinueKind {
+        let value = node.literal.text.filter { $0 != "_" }
+        if let integer = Int(value), integer > 0 {
+            emit(node, "integer.decrement", String(integer - 1))
+        }
+        if let integer = Int(value), integer < Int.max {
+            emit(node, "integer.increment", String(integer + 1))
+        }
+        return .skipChildren
+    }
+
+    override func visit(_ node: FloatLiteralExprSyntax) -> SyntaxVisitorContinueKind {
+        emit(node, "float", "-\(node.literal.text)")
+        return .skipChildren
+    }
+
+    override func visit(_ node: StringLiteralExprSyntax) -> SyntaxVisitorContinueKind {
+        let text = node.segments.trimmedDescription
+        emit(node, "string", text.isEmpty ? #""x""# : #""""#)
+        return .visitChildren
+    }
+
+    override func visit(_ node: ArrayExprSyntax) -> SyntaxVisitorContinueKind {
+        if !node.elements.isEmpty { emit(node, "array", "[]") }
+        return .visitChildren
+    }
+
+    override func visit(_ node: DictionaryExprSyntax) -> SyntaxVisitorContinueKind {
+        if case .elements = node.content { emit(node, "dictionary", "[:]") }
+        return .visitChildren
+    }
+}
