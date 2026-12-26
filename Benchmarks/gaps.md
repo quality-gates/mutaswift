@@ -1,30 +1,28 @@
-# 178 Swift mutations in the extended catalog
+# Swift mutation examples
 
-Version 0.1.2 adds `--extended`. It generates all 178 edits missing from v0.1.1 in this survey. Several examples exercise the same rule. A changed result establishes a difference for the supplied input only.
+Use `--extended` to check whether your tests catch changes to Swift expressions and control flow. For example, mutaswift can replace `a && b` with `a != b`. If both inputs are `true`, the original returns `true` and the mutant returns `false`. A test that expects `true` for that input catches the change.
 
-Each example shows a Swift function body. Replace the marked «fragment» with the text on the right. ∅ means delete. The examples use small inputs that expose the difference. Some edits require types or control flow that a syntax visitor alone cannot guarantee.
+To preview edits without running tests, use the bundled [Pricing package](Fixture). From the root of a [mutaswift checkout](../README.md#try-it-on-a-sample-package) on macOS with Xcode installed, run
 
-Run `swift build -c release` and `python3 Benchmarks/gaps.py --execute` from the repository root. The script applies each edit by UTF-8 offset, checks the complete changed function and checks two positive controls. It compiles both versions in Swift 6 mode and compares results over five runs. Finally, it creates XCTest assertions from the original results and replays the 178 IDs through SwiftPM. Omit `--execute` to skip replay.
+```sh
+swift build -c release
+.build/release/mutaswift --dry-run --extended --enable 'extended.*' Benchmarks/Fixture
+```
 
-| Catalog | Total edits including controls | Exact examples matched | Controls matched |
-| --- | ---: | ---: | ---: |
-| Default | 878 | 0 | 2 |
-| `--exhaustive` | 1,815 | 0 | 2 |
-| `--extended` | 1,889 | 178 | 2 |
-| Both flags | 2,822 | 178 | 2 |
+Look for `extended.comparison.true` in the JSON output. It replaces `units >= 3` with `true` in [Pricing.swift](Fixture/Sources/Pricing/Pricing.swift#L2). To preview edits in your own package, replace `Benchmarks/Fixture` with the directory containing your `Package.swift`.
 
-The v0.1.1 run produced 878 default edits and 1,815 exhaustive edits across the examples and controls. Both plans found both controls. Neither plan contained any listed edit. All original and changed functions compiled and produced different results on the supplied inputs.
+The examples below mark the original fragment with `« »` and show its replacement after the arrow. `∅` means delete the fragment. An edit that changes the result here may leave your package’s behavior unchanged.
 
-| Area | Examples |
-| --- | ---: |
-| [Operators and values](#operators-and-values) | 38 |
-| [Ranges and control flow](#ranges-and-control-flow) | 24 |
-| [Optionals, casts and errors](#optionals-casts-and-errors) | 16 |
-| [Calls, closures and data flow](#calls-closures-and-data-flow) | 20 |
-| [Collections and sequences](#collections-and-sequences) | 33 |
-| [Text, Unicode and Foundation](#text-unicode-and-foundation) | 26 |
-| [Dispatch, lifetime and structured data](#dispatch-lifetime-and-structured-data) | 9 |
-| [Concurrency](#concurrency) | 12 |
+## Browse by Swift feature
+
+* [Operators and values](#operators-and-values)
+* [Ranges and control flow](#ranges-and-control-flow)
+* [Optionals, casts and errors](#optionals-casts-and-errors)
+* [Calls, closures and data flow](#calls-closures-and-data-flow)
+* [Collections and sequences](#collections-and-sequences)
+* [Text, Unicode and Foundation](#text-unicode-and-foundation)
+* [Dispatch, lifetime and structured data](#dispatch-lifetime-and-structured-data)
+* [Concurrency](#concurrency)
 
 ## Operators and values
 
@@ -230,9 +228,7 @@ The v0.1.1 run produced 878 default edits and 1,815 exhaustive edits across the 
 
 ## Further candidates
 
-See [16 follow-up experiments](areas.md) for one compiled example per area.
-
-These ideas came from reading the visitor and comparing language constructs. They are outside the 178 compiled pairs. Some require a separate build, a controlled scheduler or framework fixtures.
+The [discovery checks](areas.md) show which of these ideas mutaswift can generate. Some require a separate build, a controlled scheduler or framework fixtures.
 
 | Area | Additional mutations to try |
 | --- | --- |
@@ -252,6 +248,17 @@ These ideas came from reading the visitor and comparing language constructs. The
 | Concurrency | Swap structured and detached tasks, serialize parallel work, move an actor read across a suspension point, change task priority, omit cancellation checks, swap deadline units, delay stream completion, drop or duplicate a continuation resume. Isolate hangs and traps. |
 | UI and reactive code | Reorder SwiftUI modifiers, swap binding targets, remove a state update, invert animation completion, change Combine demand, swap debounce and throttle, drop a subscription or replace a scheduler. |
 | Build and declarations | Change conditional compilation flags, availability annotations, enum raw representations, result builder branches, macro arguments or generated members. Compile separately per target. |
+
+## Verify the examples
+
+From the root of a [mutaswift checkout](../README.md#try-it-on-a-sample-package) on macOS with Xcode and Python 3.9 or later, run
+
+```sh
+swift build -c release
+python3 Benchmarks/gaps.py
+```
+
+The script checks which catalog flags produce each exact edit. It compiles the original and changed functions in Swift 6 mode and compares their results across repeated runs. Add `--execute` to replay the edits against generated XCTest cases through SwiftPM. See the [verification report](../Evidence/verification.md) for recorded results.
 
 ## How the list was assembled
 

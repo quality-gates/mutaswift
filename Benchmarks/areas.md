@@ -1,9 +1,10 @@
-# Sixteen additional Swift mutation probes
+# Which Swift edits can mutaswift generate?
 
-Each row tests one new edit from a separate area in [the gap survey](gaps.md).
-On macOS arm64 with Apple Swift 6.4.4, all 16 changed the expected output.
-Mutaswift 0.1.2 generated three exact edits with `--extended --exhaustive`.
-A missing match means no single edit produced that source text. Other edits may change the same behavior.
+Use this table to check whether mutaswift can make a specific change. For example, it can remove a leading regex anchor, but it missed the change to the rounding rule shown below.
+
+Each row shows the return value before and after the edit. The last column names the rule that produced the exact change. **Missing** means no single edit produced that source text. Other edits may change the same behavior.
+
+These results use mutaswift 0.1.2 with `--extended --exhaustive` and Apple Swift 6.4.4 on macOS arm64. See [Swift mutation examples](gaps.md) for more edits you can try.
 
 | Area | Edit | Original → mutant | Discovery |
 | --- | --- | --- | --- |
@@ -24,7 +25,17 @@ A missing match means no single edit produced that source text. Other edits may 
 | UI and reactive code | Drop a synchronous Combine subscription | 10 → 6 | `extended.remove` |
 | Build and declarations | Change the target check from macOS to Linux | 1 → 0 | Missing |
 
-Run `python3 Benchmarks/areas.py` after `swift build -c release` on macOS.
-The script accepts an optional CLI path. It checks a Boolean control, applies each reported edit at its UTF-8 offsets and compares the complete file. It compiles both variants in Swift 6 mode and checks all 32 integers against fixed expectations on five runs. The Combine example exercises synchronous delivery only. The target check covers a macOS build only.
+## Reproduce the results
+
+From the root of the mutaswift checkout on macOS with Xcode and Python 3.9 or later, run
+
+```sh
+swift build -c release
+python3 Benchmarks/areas.py
+```
+
+The script accepts an optional CLI path. It checks a Boolean control, applies each reported edit at its UTF-8 offsets and compares the complete file. It compiles both variants in Swift 6 mode and checks each return value against its expected result across repeated runs. The Combine example exercises synchronous delivery only. The target check covers a macOS build only.
+
+## Adding a mutation rule
 
 Start with rounding rules, byte order and calendar components. Their replacements preserve the expected type for these APIs. Check overloads and bindings before changing patterns, observers or collection methods. Bound loop execution and isolate task and build changes in separate runs.

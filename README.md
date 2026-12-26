@@ -21,17 +21,13 @@ From a Swift package directory, run `mutaswift --coverage --quiet`. Only test pa
 
 ## Try it on a sample package
 
-Clone the example into a new directory. If you installed with Homebrew, the following commands use that installation. Otherwise they build the CLI from the checkout.
+Build the CLI from the same checkout as the sample package so the available options match the example.
 
 ```sh
 git clone --branch v0.1.2 --depth 1 https://github.com/quality-gates/mutaswift.git
 cd mutaswift
-if command -v mutaswift >/dev/null; then
-    M=mutaswift
-else
-    swift build -c release
-    M="$PWD/.build/release/mutaswift"
-fi
+swift build -c release
+M="$PWD/.build/release/mutaswift"
 "$M" --coverage --quiet Benchmarks/Fixture
 ```
 
@@ -67,11 +63,13 @@ P=/path/to/your/package
 | Check one target directory | `--include Sources/MyLibrary/` |
 | Check tracked changes since the merge base with main | `--git-diff-lines --git-diff-base main` |
 | Add control flow, optionals, calls, closures, properties and concurrency edits | `--extended` |
-| Preview only the new edits | `--dry-run --extended --enable 'extended.*'` |
+| Preview only extended edits | `--dry-run --extended --enable 'extended.*'` |
 | Try more comparisons, arithmetic, bitwise operations and integer constants | `--exhaustive` |
 | Focus on integer literals | `--enable 'integer.*'` |
 | Skip a directory or operator | `--exclude Sources/Generated/` or `--disable comparison` |
 | Run tests that share files or ports sequentially | `--jobs 1` |
+
+Browse [Swift mutation examples](Benchmarks/gaps.md) by language feature or check [which edits mutaswift can generate](Benchmarks/areas.md). You can combine `--extended` and `--exhaustive`.
 
 Path filters match package-relative prefixes. Git mode selects edits whose first line changed. The default base is `origin/HEAD`, falling back to `master`. Run `"$M" --help` for all options.
 
@@ -120,12 +118,10 @@ Four workers share the scratch package by default. The timeout is ten seconds pe
 
 From a clean checkout on macOS, use Xcode, Git and Python 3.9+ with assertions enabled.
 
-* `make uat` exercises disposable packages, including a mixed XCTest and Swift Testing suite. It checks invalid inputs, Git selection, batch recovery, timeouts, baselines, reporting and CI gates. It also compares all 78 Pricing outcomes (both catalog flags enabled) with separate SwiftPM builds of the actual edits and runs the extended survey through SwiftPM.
+* `make uat` exercises disposable packages, including a mixed XCTest and Swift Testing suite. It checks invalid inputs, Git selection, batch recovery, timeouts, baselines, reporting and CI gates. It runs the extended examples through SwiftPM and checks the Pricing results against separate builds of each edit.
 * `make verify` runs the unit tests, integration checks, [messwift](https://github.com/quality-gates/messwift) and mutation testing on mutaswift itself. Build messwift in a sibling checkout or set `MESSWIFT` to the executable path.
 
 See the [production scores](Evidence/verification.md) and [tool comparison](Benchmarks/comparison.md). The comparison measures one sample package on one machine.
-
-The [Swift mutation inventory](Benchmarks/gaps.md) shows 178 examples that change observable behavior. Use `--extended` to generate them. You can combine it with `--exhaustive`. Neither flag changes the default catalog for other runs. In [16 further examples](Benchmarks/areas.md), three edits matched and 13 remain open. Equivalent edits are still possible in your package.
 
 ## License
 
