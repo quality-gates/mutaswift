@@ -11,7 +11,7 @@ public func main(_ args: [String]) throws -> Int32 {
         throw Failure("Expected a Swift package at " + options.package)
     }
     let project = Project(root: URL(fileURLWithPath: FileManager.default.currentDirectoryPath))
-    let edits = try options.select(project.mutations())
+    let edits = try options.select(project.mutations(exhaustive: options.exhaustive))
     if options.dryRun {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]

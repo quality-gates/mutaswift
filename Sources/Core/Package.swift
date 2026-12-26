@@ -26,8 +26,8 @@ struct Project {
         try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
     }
 
-    func mutations() throws -> [Mutation] {
-        try swiftFiles(in: "Sources").flatMap { try discover(read($0), path: $0) }
+    func mutations(exhaustive: Bool = false) throws -> [Mutation] {
+        try swiftFiles(in: "Sources").flatMap { try discover(read($0), path: $0, exhaustive: exhaustive) }
     }
 
     func isolated<T>(_ body: (Project) throws -> T) throws -> T {

@@ -9,6 +9,7 @@ struct UsageError: Error, CustomStringConvertible {
 }
 
 enum Flag: String {
+    case exhaustive = "--exhaustive"
     case help = "--help"
     case dryRun = "--dry-run"
     case coverage = "--coverage"
@@ -79,6 +80,7 @@ struct Arguments {
 struct Options {
     static let usage = """
     Usage: mutaswift [options] [package-directory]
+      --exhaustive               Expand comparisons, arithmetic, bitwise and integer constants
       --dry-run                  List selected edits as JSON without running tests
       --coverage                 Track unexecuted edits separately
       --jobs N                   Parallel test workers (--workers)
@@ -109,6 +111,7 @@ struct Options {
     let baseline: String?
     private let limit: Int
 
+    var exhaustive: Bool { args.flags.contains(.exhaustive) }
     var help: Bool { args.flags.contains(.help) }
     var dryRun: Bool { args.flags.contains(.dryRun) }
     var coverage: Bool { args.flags.contains(.coverage) || coveredMinimum > 0 }

@@ -6,11 +6,11 @@ enum DiscoveryError: Error {
     case invalidSyntax(String)
 }
 
-func discover(_ source: String, path: String) throws -> [Mutation] {
+func discover(_ source: String, path: String, exhaustive: Bool = false) throws -> [Mutation] {
     let file = Parser.parse(source: source)
     guard !file.hasError else { throw DiscoveryError.invalidSyntax(path) }
     let tree = OperatorTable.standardOperators.foldAll(file) { _ in }
-    let visitor = Discovery(path: path, tree: tree)
+    let visitor = Discovery(path: path, tree: tree, exhaustive: exhaustive)
     visitor.walk(tree)
     return visitor.mutations
 }
@@ -20,7 +20,10 @@ private class MutationVisitor: SyntaxVisitor {
     let locations: SourceLocationConverter
     var mutations: [Mutation] = []
 
-    init(path: String, tree: Syntax) {
+    let exhaustive: Bool
+
+    init(path: String, tree: Syntax, exhaustive: Bool) {
+        self.exhaustive = exhaustive
         self.path = path
         locations = SourceLocationConverter(fileName: path, tree: tree)
         super.init(viewMode: .sourceAccurate)
@@ -68,6 +71,19 @@ private class Operators: MutationVisitor {
         "<<=": ("assignment", [">>="]), ">>=": ("assignment", ["<<="])
     ]
 
+    static let families = [
+        ["<", "<=", ">", ">=", "==", "!="],
+        ["+", "-", "*", "/", "%"],
+        ["|", "&", "^"]
+    ]
+
+    func variants(_ symbol: String, _ standard: [String]) -> [String] {
+        guard exhaustive, let family = Self.families.first(where: { $0.contains(symbol) }) else {
+            return standard
+        }
+        return family.filter { $0 != symbol }
+    }
+
     override func visit(_ node: InfixOperatorExprSyntax) -> SyntaxVisitorContinueKind {
         let symbol = node.operator.trimmedDescription
         let left = node.leftOperand
@@ -75,7 +91,7 @@ private class Operators: MutationVisitor {
         if symbol == "??" {
             emit(node, "coalescing", right.trimmedDescription)
         } else if let (kind, alternatives) = Self.operators[symbol] {
-            binary(node, kind, alternatives)
+            binary(node, kind, variants(symbol, alternatives))
             if kind == "logical" {
                 emit(node, "logical.left", left.trimmedDescription)
                 emit(node, "logical.right", right.trimmedDescription)
@@ -214,6 +230,7 @@ private final class Discovery: Calls {
 
     override func visit(_ node: IntegerLiteralExprSyntax) -> SyntaxVisitorContinueKind {
         guard let integer = node.representedLiteralValue else { return .skipChildren }
+        if exhaustive { constants(node, integer) }
         if integer > 0 {
             emit(node, "integer.decrement", String(integer - 1))
         }
@@ -221,6 +238,13 @@ private final class Discovery: Calls {
             emit(node, "integer.increment", String(integer + 1))
         }
         return .skipChildren
+    }
+
+    func constants(_ node: IntegerLiteralExprSyntax, _ integer: Int) {
+        emit(node, "integer.constant", "-1")
+        for candidate in [0, 1] where candidate < integer - 1 {
+            emit(node, "integer.constant", String(candidate))
+        }
     }
 
     override func visit(_ node: FloatLiteralExprSyntax) -> SyntaxVisitorContinueKind {
@@ -237,11 +261,6 @@ private final class Discovery: Calls {
         return .visitChildren
     }
 
-    func typeReference(_ node: some ExprSyntaxProtocol) -> Bool {
-        if let call = node.parent?.as(FunctionCallExprSyntax.self) { return call.calledExpression.id == node.id }
-        return node.parent?.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "self"
-    }
-
     override func visit(_ node: ArrayExprSyntax) -> SyntaxVisitorContinueKind {
         if !node.elements.isEmpty, !typeReference(node) { emit(node, "array", "[]") }
         return .visitChildren
@@ -251,4 +270,9 @@ private final class Discovery: Calls {
         if case .elements = node.content, !typeReference(node) { emit(node, "dictionary", "[:]") }
         return .visitChildren
     }
+}
+
+private func typeReference(_ node: some ExprSyntaxProtocol) -> Bool {
+    if let call = node.parent?.as(FunctionCallExprSyntax.self) { return call.calledExpression.id == node.id }
+    return node.parent?.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "self"
 }

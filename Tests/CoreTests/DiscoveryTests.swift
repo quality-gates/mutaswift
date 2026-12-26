@@ -143,3 +143,31 @@ final class DiscoveryTests: XCTestCase {
         try expect("18446744073709551615", "18446744073709551615", [:])
     }
 }
+
+extension DiscoveryTests {
+    func testExhaustive() throws {
+        XCTAssertFalse(try Options([]).exhaustive)
+        XCTAssertTrue(try Options(["--exhaustive"]).exhaustive)
+        func changes(_ source: String) throws -> [String] {
+            try discover(source, path: "input", exhaustive: true).map(\.replacement)
+        }
+        for family in [["<","<=",">",">=","==","!="], ["+","-","*","/","%"], ["|","&","^"]] {
+            for symbol in family {
+                let expected = family.filter { $0 != symbol }.map { "a \($0) b" }
+                XCTAssertEqual(try changes("a \(symbol) b"), expected)
+            }
+        }
+        XCTAssertEqual(try changes("0"), ["-1","1"])
+        XCTAssertEqual(try changes("1"), ["-1","0","2"])
+        XCTAssertEqual(try changes("2"), ["-1","0","1","3"])
+        XCTAssertEqual(try changes("3"), ["-1","0","1","2","4"])
+        XCTAssertEqual(try changes("a && b"), ["a || b", "a", "b"])
+        XCTAssertEqual(try changes("a << b"), ["a >> b"])
+        for source in ["[String]()", "[T].self", "[String:Int]()", "[A:B].self"] {
+            XCTAssertEqual(try changes(source), [])
+        }
+        XCTAssertEqual(try changes("[x].first"), ["[x].last","[]"])
+        XCTAssertEqual(try changes("a + String(b)"), [])
+        XCTAssertEqual(try changes(#"a + "hello" + c"#), [#""""#])
+    }
+}
