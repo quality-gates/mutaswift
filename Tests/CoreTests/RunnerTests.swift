@@ -1,0 +1,79 @@
+import Foundation
+import XCTest
+@testable import Core
+
+final class RunnerTests: XCTestCase {
+    private let manager = FileManager.default
+
+    private func directory() throws -> URL {
+        let root = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try manager.createDirectory(at: root, withIntermediateDirectories: false)
+        addTeardownBlock { try FileManager.default.removeItem(at: root) }
+        return root
+    }
+
+    func testOnlyProductionSwiftInIsolatedCopy() throws {
+        let root = try directory()
+        let project = Project(root: root)
+        for path in ["Sources/Sub", "Tests", ".build"] {
+            try manager.createDirectory(at: root.appendingPathComponent(path), withIntermediateDirectories: true)
+        }
+        for path in ["Sources/Sub/B.swift", "Sources/A.swift", "Tests/Test.swift",
+                     "Sources/.hidden.swift", "Sources/A.txt", ".build/C.swift"] {
+            try Data("let choice = a < b".utf8).write(to: root.appendingPathComponent(path))
+        }
+        try manager.createSymbolicLink(at: root.appendingPathComponent("Sources/link.swift"),
+                                       withDestinationURL: root.appendingPathComponent("Tests/Test.swift"))
+        let files = try project.swiftFiles(in: "Sources")
+        XCTAssertEqual(files, ["Sources/A.swift","Sources/Sub/B.swift"])
+        XCTAssertEqual(try project.mutations().map(\.path), files.flatMap { [$0,$0] })
+        XCTAssertEqual(try project.mutations(exhaustive: true).count, 10)
+        let scratch = try project.isolated { copy in
+            XCTAssertNotEqual(copy.root, root)
+            XCTAssertFalse(manager.fileExists(atPath: copy.root.appendingPathComponent(".build").path))
+            XCTAssertEqual(try copy.swiftFiles(in: "Sources"), files)
+            try Data().write(to: copy.local(files[0]))
+            return copy.root
+        }
+        XCTAssertFalse(manager.fileExists(atPath: scratch.path))
+        XCTAssertEqual(try project.read(files[0]), "let choice = a < b")
+    }
+
+    func testLinkedRootRejectedBeforeMutation() throws {
+        let root = try directory()
+        let other = try directory()
+        let path = other.appendingPathComponent("File.swift")
+        try Data("let a = true".utf8).write(to: path)
+        try manager.createSymbolicLink(at: root.appendingPathComponent("Sources"), withDestinationURL: other)
+        let project = Project(root: root)
+        XCTAssertThrowsError(try project.mutations())
+        XCTAssertThrowsError(try project.isolated { try $0.local("Sources/File.swift") })
+        XCTAssertEqual(try String(contentsOf: path, encoding: .utf8), "let a = true")
+    }
+
+    private func suite(_ script: String, timeout: Double = 3) -> Suite {
+        let command = Command(root: manager.temporaryDirectory, arguments: ["sh","-c",script])
+        return Suite(commands: [command], timeout: timeout)
+    }
+
+    func testLauncherFailuresAndTimeouts() throws {
+        XCTAssertThrowsError(try suite("exit 127").outcome(3))
+        XCTAssertThrowsError(try suite("echo Executed 0 tests").outcome(3))
+        XCTAssertThrowsError(try suite("echo Executed 1 test; exit 1").baseline())
+        XCTAssertThrowsError(try suite("echo Executed 0 tests").baseline())
+        try suite("echo Test run with 2 tests passed").baseline()
+        XCTAssertEqual(try suite("sleep 1", timeout: 0.02).outcome(3), .timeout)
+    }
+
+    func testWorkerOrderingAndCoverage() throws {
+        let test = suite("echo Executed 1 test; test \"$MUTASWIFT_ID\" != 23")
+        let project = Project(root: manager.temporaryDirectory)
+        let runner = Runner(project: project, options: try Options(["--jobs", "2"]))
+        let edits = try discover("let x = [true, false]", path: "a").enumerated()
+            .map { Edit(id: $0.offset + 22, mutation: $0.element) }
+        let results = try runner.evaluate(edits, test, covered: [22,23])
+        XCTAssertEqual(results.map(\.mutation), edits.map(\.mutation))
+        XCTAssertEqual(results.map(\.outcome), [.survived, .killed, .uncovered])
+        XCTAssertEqual(try runner.run([]).count, 0)
+    }
+}

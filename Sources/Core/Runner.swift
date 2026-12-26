@@ -5,17 +5,27 @@ struct Suite: Sendable {
     let timeout: Double
 
     func baseline(_ env: [String: String] = [:]) throws {
-        var output = ""
-        for command in commands { output.append(try command.run(timeout, env: env).checked()) }
-        guard output.range(of: #"(Executed|with) [1-9][0-9]* tests?\b"#, options: .regularExpression) != nil else {
-            throw Failure("No passing tests detected\n" + output)
+        for command in commands {
+            let result = try command.run(timeout, env: env)
+            guard result.status == 0, executed(result.output) else {
+                throw Failure("Expected a passing test suite. Run swift test to inspect failures.")
+            }
         }
+    }
+
+    private func executed(_ output: String) -> Bool {
+        let summary = #"(Executed|Test run with) [1-9][0-9]* tests?\b"#
+        return output.range(of: summary, options: .regularExpression) != nil
     }
 
     func outcome(_ id: Int) throws -> Outcome {
         for command in commands {
             let run = try command.run(timeout, env: ["MUTASWIFT_ID": String(id)])
             guard let status = run.status else { return .timeout }
+            if run.signaled { return .killed }
+            guard executed(run.output) else {
+                throw Failure("Missing test results for mutant \(id) (exit \(status))")
+            }
             if status != 0 { return .killed }
         }
         return .survived
@@ -72,16 +82,19 @@ struct Runner {
 
     private func attempt(_ edits: [Edit], _ suite: Suite) throws -> [ResultRow]? {
         var originals = [URL: Data]()
-        defer {
-            for (file, data) in originals { try? data.write(to: file, options: .atomic) }
-        }
         for (path, group) in Dictionary(grouping: edits, by: { $0.mutation.path }) {
-            let url = project.root.appendingPathComponent(path)
+            let url = try project.local(path)
             let data = try Data(contentsOf: url)
             originals[url] = data
             let source = Schema(bytes: Array(data), edits: group).render()
             try source.write(to: url, atomically: true, encoding: .utf8)
         }
+        let rows = try test(edits, suite)
+        for (file, data) in originals { try data.write(to: file, options: .atomic) }
+        return rows
+    }
+
+    private func test(_ edits: [Edit], _ suite: Suite) throws -> [ResultRow]? {
         let result = try build()
         if result.status == nil { throw Failure("Build timed out") }
         if result.status != 0 { return nil }

@@ -8,6 +8,7 @@ struct Failure: Error, CustomStringConvertible {
 struct Execution {
     let status: Int32?
     let output: String
+    let signaled: Bool
 
     func checked() throws -> String {
         guard status == 0 else { throw Failure("Command failed (\(status.map(String.init) ?? "timeout"))\n\(output)") }
@@ -43,7 +44,8 @@ struct Command: Sendable {
             if process.isRunning { kill(pid, SIGKILL) }
             process.waitUntilExit()
         }
-        return Execution(status: finished ? process.terminationStatus : nil, output: try tail(log))
+        return Execution(status: finished ? process.terminationStatus : nil, output: try tail(log),
+                         signaled: process.terminationReason == .uncaughtSignal)
     }
 
     private func create(_ url: URL) throws -> URL {

@@ -4,8 +4,17 @@ struct Project {
     let root: URL
     private var files: FileManager { .default }
 
+    func local(_ path: String) throws -> URL {
+        let url = root.appendingPathComponent(path)
+        let target = root.resolvingSymlinksInPath().appendingPathComponent(path)
+        guard url.resolvingSymlinksInPath().path == target.path else {
+            throw Failure("Refusing linked source path " + path)
+        }
+        return url
+    }
+
     func swiftFiles(in folder: String) throws -> [String] {
-        let directory = root.appendingPathComponent(folder)
+        let directory = try local(folder)
         let children = try files.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil,
                                                      options: .skipsHiddenFiles)
         var paths = [String]()
@@ -23,7 +32,7 @@ struct Project {
     }
 
     func read(_ path: String) throws -> String {
-        try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        try String(contentsOf: local(path), encoding: .utf8)
     }
 
     func mutations(exhaustive: Bool = false) throws -> [Mutation] {
@@ -56,7 +65,9 @@ struct Project {
                 }
             }
         }
-        #endif
+        return [Command(root: root, arguments: ["swift", "test", "--build-system", "native", "--skip-build"])]
+        #else
         return [Command(root: root, arguments: ["swift", "test", "--skip-build"])]
+        #endif
     }
 }
