@@ -19,3 +19,8 @@ uat:
 	python3 Scripts/differential.py
 	python3 Benchmarks/gaps.py --execute
 	python3 Benchmarks/areas.py --execute
+
+.PHONY: uat-xcode
+uat-xcode:
+	swift build -c release
+	python3 -B Scripts/xcode.py

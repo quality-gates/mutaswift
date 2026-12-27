@@ -41,7 +41,7 @@ struct GitChanges {
     func filter(_ edits: [Mutation], base: String?) throws -> [Mutation] {
         let ref = base ?? (try? git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"])) ?? "master"
         let hash = try git(["merge-base", "HEAD", ref])
-        let names = try diff(hash, ["--name-only", "-z"], "Sources")
+        let names = try diff(hash, ["--name-only", "-z"], ".")
         let changed = Set(names.split(separator: "\0").map(String.init))
         var lines: [String: IndexSet] = [:]
         for path in Set(edits.map(\.path)).intersection(changed) {

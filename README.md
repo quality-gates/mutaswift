@@ -4,7 +4,9 @@
 
 For example, if a bitmask changes from `flags & 3` to `flags & 2` and the tests still pass, mutaswift shows you the file, line and replacement.
 
-mutaswift runs **SwiftPM packages** with XCTest or Swift Testing. You need macOS 14 or later and Xcode 16 or newer with Swift 6. Standalone Xcode projects are unsupported. Linux is unverified.
+Use mutaswift on a **Swift package** or an **Xcode project or workspace**, including an [iOS app](#test-an-ios-app). You need macOS 14 or later and Xcode 16 or newer with Swift 6. Linux is unverified.
+
+For Xcode support, [build from main](#try-it-on-a-sample-package). The Homebrew release supports SwiftPM only.
 
 ## Install with Homebrew
 
@@ -46,6 +48,34 @@ Look at [line 21](Benchmarks/Fixture/Sources/Pricing/Pricing.swift#L21). The [te
 XCTAssertEqual(priority(flags: 1), 1)
 ```
 
+## Test an iOS app
+
+Keep the shell where you built `$M`. Choose a directory that contains your app, tests and local dependencies. For example, if `Shop.xcodeproj` and the `Shop` source folder sit side by side, set `APP` to their parent.
+
+```sh
+APP=/path/to/Shop
+xcodebuild -list -project "$APP/Shop.xcodeproj"
+xcrun simctl list devices available
+```
+
+Pick a scheme that runs your tests and collects coverage for the app. Use a disposable simulator because Xcode installs and runs the app there. Only run projects you trust. Build scripts and tests run with your permissions.
+
+```sh
+"$M" --project Shop.xcodeproj --scheme Shop \
+  --destination 'platform=iOS Simulator,name=iPhone 17' \
+  --source-root Shop --coverage --limit 5 "$APP"
+```
+
+Replace the scheme and device name with yours. If you open a workspace in Xcode, replace `--project Shop.xcodeproj` with `--workspace Shop.xcworkspace`. Use `--test-plan UnitTests` or `--configuration Debug` to select a test plan or build configuration. For a Mac target, use `--destination 'platform=macOS'`.
+
+Project, workspace and source paths are relative to `$APP`. Repeat `--source-root` for shared code. Without it, discovery skips common test, build and dependency folders. Add `--dry-run` to preview edits without building. The preview can include files outside the selected scheme.
+
+mutaswift copies the project to a temporary directory and runs `xcodebuild test` with code coverage enabled. It selects Swift files from the coverage report for targets other than test bundles. With `--coverage`, it skips edits on lines with zero executions. It runs edits when the line count is unknown. Line coverage cannot distinguish two expressions on the same line.
+
+Each edit gets a separate build and test run with shared DerivedData. Allow 300 seconds per invocation by default, or set `--timeout`. The options `--jobs`, `--batch-size` and `--per-test` apply only to SwiftPM.
+
+The copy excludes hidden top-level entries, `build` and `DerivedData`. Projects that need files outside the copy, use absolute source references or regenerate sources during the build may need changes. A passing run only describes the selected destination and configuration.
+
 ## Check your own package
 
 Keep the same shell and set `P` to the directory containing your package’s `Package.swift`. Start with a passing suite. The first command below lists proposed edits without running the package. The second runs the tests and prints survivors and totals.
@@ -74,7 +104,7 @@ Some default rules keep their original `extended.` names so existing filters and
 
 Browse [Swift mutation examples](Benchmarks/gaps.md) by language feature or check [which edits mutaswift can generate](Benchmarks/areas.md). You can combine `--extended` and `--exhaustive`.
 
-Path filters match package-relative prefixes. Git mode selects edits whose first line changed. The default base is `origin/HEAD`, falling back to `master`. Run `"$M" --help` for all options.
+For a custom SwiftPM target layout, use `--source-root Features` to replace the default `Sources` directory. Repeat the option for each production folder. Path filters match root-relative prefixes. Git mode selects edits whose first line changed. The default base is `origin/HEAD`, falling back to `master`. Run `"$M" --help` for all options.
 
 ### Replay a survivor
 
@@ -94,13 +124,13 @@ The **mutation score indicator (MSI)** is the percentage of selected mutants kil
 
 * To reject every survivor, use `--fail-on-escaped`.
 * To reject only new survivors, save a snapshot with `--update-baseline --baseline known.json`. Check later runs with `--baseline known.json`. Matching includes the original source and location. Each update replaces the snapshot, so use the same scope.
-* Use `--logger-github` in text mode for GitHub annotations. `--logger-gitlab` writes `mutaswift-gitlab.json` and `--logger-summary-json` writes `mutaswift-summary.json` in the package root. Reports and snapshots can contain source code.
+* Use `--logger-github` in text mode for GitHub annotations. `--logger-gitlab` writes `mutaswift-gitlab.json` and `--logger-summary-json` writes `mutaswift-summary.json` in the project root. Reports and snapshots can contain source code.
 
 Exit code `0` means success. Code `3` means a usage or execution error. Code `4` means a failed gate or an empty selection. Use `--ignore-msi-with-no-mutations` for empty diffs.
 
-## How it works
+## How SwiftPM runs work
 
-SwiftSyntax parses non-hidden Swift files under `Sources`. The default rules check boundary conditions, arithmetic, optionals, collection order, filters and error handling. They also change Swift API calls, such as the rounding rule in `rounded(.toNearestOrEven)` or the component in `calendar.component(.month, from: date)`.
+By default, SwiftSyntax parses non-hidden Swift files under `Sources`. The default rules check boundary conditions, arithmetic, optionals, collection order, filters and error handling. They also change Swift API calls, such as the rounding rule in `rounded(.toNearestOrEven)` or the component in `calendar.component(.month, from: date)`.
 
 1. mutaswift copies the package into a temporary directory, excluding hidden top-level entries such as `.build` and `.git`. It checks the unchanged suite.
 2. It compiles up to 128 edits together and runs the suite with every edit inactive. Coverage tracing records which expressions ran. If compilation or the inactive suite fails, mutaswift splits the batch to isolate invalid edits.
@@ -121,6 +151,7 @@ Four workers share the scratch package by default. The timeout is ten seconds pe
 
 From a clean checkout on macOS, use Xcode, Git and Python 3.9+ with assertions enabled.
 
+* `make uat-xcode` runs hosted XCTest cases in an iOS app through a project and workspace. It also runs Swift Testing on a macOS framework. Install XcodeGen with `brew install xcodegen`. The default simulator is iPhone 17. To use another, run `DESTINATION='platform=iOS Simulator,id=YOUR-UDID' make uat-xcode`.
 * `make uat` exercises disposable packages, including a mixed XCTest and Swift Testing suite. It checks invalid inputs, Git selection, batch recovery, timeouts, baselines, reporting and CI gates. It runs default and opt-in examples through SwiftPM and checks the Pricing results against separate builds of each edit.
 * `make verify` runs the unit tests, integration checks, [messwift](https://github.com/quality-gates/messwift) and mutation testing on mutaswift itself. Build messwift in a sibling checkout or set `MESSWIFT` to the executable path.
 

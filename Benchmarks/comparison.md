@@ -4,7 +4,7 @@ This lab compares one small SwiftPM library and four XCTest methods. Pricing has
 
 ## Which faults did the tools generate?
 
-The mutaswift rows use the [verified build](../Evidence/verification.md). The other rows come from the [earlier comparison](https://github.com/quality-gates/mutaswift/blob/v0.1.2/Benchmarks/comparison.md) on the same fixture. The new defaults produced 38 distinct changes in behavior, up from 28. For example, inserting tea before milk now changes the observed order of the cart.
+The mutaswift rows use the [verified build](https://github.com/quality-gates/mutaswift/blob/1b22d7d/Evidence/verification.md). The other rows come from the [earlier comparison](https://github.com/quality-gates/mutaswift/blob/v0.1.2/Benchmarks/comparison.md) on the same fixture. The new defaults produced 38 distinct changes in behavior, up from 28. For example, inserting tea before milk now changes the observed order of the cart.
 
 | Tool | Candidates checked | Distinct changed outputs | Witnesses matched | Killed by XCTest | Survived |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -70,7 +70,7 @@ All fifteen runs had the outcome counts in the first table. No invalid, timed-ou
 
 ## Optimized runner
 
-The follow-up campaign used release build `09ac975`. The later interruption and CRLF fixes in `2cc90fc` are outside this timing sample. These timings predate the expanded defaults. See the [current timing results](../Evidence/verification.md) for the change in the default run.
+The follow-up campaign used release build `09ac975`. The later interruption and CRLF fixes in `2cc90fc` are outside this timing sample. These timings predate the expanded defaults. See the [timing results for the expanded defaults](https://github.com/quality-gates/mutaswift/blob/1b22d7d/Evidence/verification.md) for the change in the default run.
 
 | Tool | Seconds in trial order | Median in seconds |
 | --- | --- | ---: |

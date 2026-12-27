@@ -41,6 +41,22 @@ class Acceptance(unittest.TestCase):
             return
         return json.loads(result.stdout)
 
+    def test_custom_layout(self):
+        manifest = self.package / 'Package.swift'
+        manifest.write_text(manifest.read_text().replace(
+            '.target(name: "Pricing")', '.target(name: "Pricing", path: "Features")').replace(
+            'dependencies: ["Pricing"])', 'dependencies: ["Pricing"], path: "Checks")'))
+        self.source = self.source.parent.rename(self.package / 'Features') / self.source.name
+        self.test = self.test.parent.rename(self.package / 'Checks') / self.test.name
+        for empty in ['Sources', 'Tests']:
+            (self.package / empty).rmdir()
+        args = ['--source-root', 'Features']
+        self.cli('--source-root', '../', '--dry-run', code=3)
+        edit, = self.cli(*args, *args, '--dry-run')
+        self.assertEqual(edit['path'], 'Features/A.swift')
+        self.assertEqual(self.cli(*args, '--coverage')['results'],
+                         [{'mutation': edit, 'outcome': 'killed'}])
+
     def test_order_survivor(self):
         self.source.write_text('func record(_ item: String, in cart: inout [String]) { cart.append(item) }')
         setup = 'var cart = ["milk"]; Pricing.record("tea", in: &cart); '
@@ -118,11 +134,11 @@ class Acceptance(unittest.TestCase):
                             '-c', 'core.autocrlf=false', *args], cwd=directory, check=True)
 
         git('init', '-q')
-        self.source = self.source.rename(self.source.with_name('🦊 Price [1].swift'))
+        self.source = self.source.rename(self.package / '🦊 Price [1].swift')
         self.source.write_bytes(b'let a = false\r\nlet b = true\r\nlet c = false\r\n')
         git('add', '.')
         git('commit', '-qm', 'before')
-        args = ['--dry-run', '--git-diff-lines', '--git-diff-base', 'HEAD']
+        args = ['--source-root', '.', '--dry-run', '--git-diff-lines', '--git-diff-base', 'HEAD']
         self.assertEqual(self.cli(*args), [])
         self.source.write_bytes(self.source.read_bytes().replace(b'false', b'true'))
         self.source.with_name('Other.swift').write_text('let d = true')

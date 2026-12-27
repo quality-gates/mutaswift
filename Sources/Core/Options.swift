@@ -28,6 +28,13 @@ enum Flag: String {
 }
 
 enum Parameter: String {
+    case project = "--project"
+    case workspace = "--workspace"
+    case scheme = "--scheme"
+    case destination = "--destination"
+    case configuration = "--configuration"
+    case testPlan = "--test-plan"
+    case sourceRoot = "--source-root"
     case jobs = "--jobs"
     case timeout = "--timeout"
     case batch = "--batch-size"
@@ -54,7 +61,7 @@ struct Arguments {
             if arg.hasPrefix("-") {
                 try option(arg, remaining: &remaining)
             } else {
-                guard package == nil, !arg.isEmpty else { throw UsageError("Expected one package path") }
+                guard package == nil, !arg.isEmpty else { throw UsageError("Expected one project root") }
                 package = arg
             }
         }
@@ -86,17 +93,23 @@ struct Arguments {
 
 struct Options {
     static let usage = """
-    Usage: mutaswift [options] [package-directory]
+    Usage: mutaswift [options] [root-directory]
+      --project PATH | --workspace PATH   Xcode container relative to root
+      --scheme NAME              Xcode scheme with tests
+      --destination SPEC         xcodebuild destination, e.g. platform=macOS
+      --configuration NAME       Override the scheme build configuration
+      --test-plan NAME           Select an Xcode test plan
+      --source-root PATH         Production directory relative to root (repeatable)
       --per-test                 Profile individual macOS XCTest cases and select covering tests
       --extended                 Add more Swift edits, including declaration changes
       --exhaustive               Expand comparisons, arithmetic, bitwise and integer constants
       --dry-run                  List selected edits as JSON without running tests
       --coverage                 Track unexecuted edits separately
       --jobs N                   Parallel test workers (--workers)
-      --timeout SECONDS          Per-mutant timeout (--exec-timeout)
+      --timeout SECONDS          Per test command (SwiftPM 10s, Xcode 300s)
       --batch-size N             Maximum edits compiled together
       --enable NAME | --disable NAME    Filter operators, trailing * matches a prefix
-      --include PATH | --exclude PATH   Filter by package-relative path prefix
+      --include PATH | --exclude PATH   Filter by root-relative path prefix
       --git-diff-lines           Restrict to tracked lines changed since the merge base
       --git-diff-base REF        Compare against REF (default origin/HEAD or master)
       --run-mutant-id ID         Replay a JSON id (repeat for distinct edits)
@@ -116,6 +129,7 @@ struct Options {
       --help, -h                 Show this help
     """
 
+    let xcode: XcodePlan?
     let args: Arguments
     let jobs: Int
     let timeout: Double
@@ -139,8 +153,9 @@ struct Options {
         try parsed.parse(arguments)
         package = parsed.package ?? "."
         args = parsed
+        xcode = try XcodePlan(parsed)
         jobs = try parsed.number(.jobs, 4, 1...256)
-        timeout = try parsed.number(.timeout, 10, 0.001...86_400)
+        timeout = try parsed.number(.timeout, xcode == nil ? 10 : 300, 0.001...86_400)
         batchSize = try parsed.number(.batch, 128, 1...Int.max)
         limit = try parsed.number(.limit, Int.max, 1...Int.max)
         minimum = try parsed.number(.msi, 0, 0...100)

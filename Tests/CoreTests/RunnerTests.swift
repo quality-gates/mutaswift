@@ -26,8 +26,8 @@ final class RunnerTests: XCTestCase {
                                        withDestinationURL: root.appendingPathComponent("Tests/Test.swift"))
         let files = try project.swiftFiles(in: "Sources")
         XCTAssertEqual(files, ["Sources/A.swift","Sources/Sub/B.swift"])
-        XCTAssertEqual(try project.mutations().map(\.path), files.flatMap { Array(repeating: $0, count: 4) })
-        XCTAssertEqual(try project.mutations(exhaustive: true).count, 14)
+        XCTAssertEqual(try project.selected(files, Options([])).map(\.path), files.flatMap { Array(repeating: $0, count: 4) })
+        XCTAssertEqual(try project.selected(files, Options(["--exhaustive"])).count, 14)
         let scratch = try project.isolated { copy in
             XCTAssertNotEqual(copy.root, root)
             XCTAssertFalse(manager.fileExists(atPath: copy.root.appendingPathComponent(".build").path))
@@ -46,7 +46,7 @@ final class RunnerTests: XCTestCase {
         try Data("let a = true".utf8).write(to: path)
         try manager.createSymbolicLink(at: root.appendingPathComponent("Sources"), withDestinationURL: other)
         let project = Project(root: root)
-        XCTAssertThrowsError(try project.mutations())
+        XCTAssertThrowsError(try project.paths(Options([])))
         XCTAssertThrowsError(try project.isolated { try $0.local("Sources/File.swift") })
         XCTAssertEqual(try String(contentsOf: path, encoding: .utf8), "let a = true")
     }

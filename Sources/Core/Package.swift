@@ -13,17 +13,19 @@ struct Project {
         return url
     }
 
-    func swiftFiles(in folder: String) throws -> [String] {
-        let directory = try local(folder)
+    func swiftFiles(in folder: String, automatic: Bool = false) throws -> [String] {
+        let directory = try folder.isEmpty ? root : local(folder)
         let children = try files.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil,
                                                      options: .skipsHiddenFiles)
         var paths = [String]()
         for child in children {
-            let path = folder + "/" + child.lastPathComponent
+            let name = child.lastPathComponent
+            if automatic && excluded(name) { continue }
+            let path = folder.isEmpty ? name : folder + "/" + name
             let info = try child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             if info.isSymbolicLink == true { continue }
             if info.isDirectory == true {
-                paths.append(contentsOf: try swiftFiles(in: path))
+                paths.append(contentsOf: try swiftFiles(in: path, automatic: automatic))
             } else if child.pathExtension == "swift" {
                 paths.append(path)
             }
@@ -31,21 +33,24 @@ struct Project {
         return paths.sorted()
     }
 
+    private func excluded(_ name: String) -> Bool {
+        ["Pods", "Carthage", "DerivedData", "build", "Package.swift"].contains(name)
+            || name.hasSuffix("Tests") || name.hasSuffix("Tests.swift") || name.hasSuffix(".xcodeproj")
+            || name.hasSuffix(".xcworkspace")
+    }
+
     func read(_ path: String) throws -> String {
         try String(contentsOf: local(path), encoding: .utf8)
     }
 
-    func mutations(exhaustive: Bool = false, extended: Bool = false) throws -> [Mutation] {
-        try swiftFiles(in: "Sources").flatMap { try discover(read($0), path: $0, exhaustive: exhaustive, extended: extended) }
-    }
-
-    func isolated<T>(_ body: (Project) throws -> T) throws -> T {
+    func isolated<T>(xcode: Bool = false, _ body: (Project) throws -> T) throws -> T {
         let folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try files.createDirectory(at: folder, withIntermediateDirectories: false)
         defer { try? files.removeItem(at: folder) }
         let children = try files.contentsOfDirectory(at: root, includingPropertiesForKeys: nil,
                                                      options: .skipsHiddenFiles)
         for item in children where item != folder {
+            if xcode && ["DerivedData", "build"].contains(item.lastPathComponent) { continue }
             try files.copyItem(at: item, to: folder.appendingPathComponent(item.lastPathComponent))
         }
         return try body(Project(root: folder))
@@ -53,7 +58,7 @@ struct Project {
 
     func testCommands() throws -> [Command] {
         #if os(macOS)
-        let testing = try swiftFiles(in: "Tests").contains { try read($0).contains("import Testing") }
+        let testing = try !files.fileExists(atPath: root.appendingPathComponent("Tests").path) || swiftFiles(in: "Tests").contains { try read($0).contains("import Testing") }
         if !testing {
             let dir = root.appendingPathComponent(".build/debug")
             let bundles = try files.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".xctest") }

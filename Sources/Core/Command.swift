@@ -20,7 +20,7 @@ struct Command: Sendable {
     let root: URL
     let arguments: [String]
 
-    func run(_ seconds: Double, env: [String: String] = [:]) throws -> Execution {
+    func run(_ seconds: Double, env: [String: String] = [:], json: Bool = false) throws -> Execution {
         let process = Process()
         process.currentDirectoryURL = root
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
@@ -33,7 +33,7 @@ struct Command: Sendable {
         let file = try FileHandle(forWritingTo: create(log))
         defer { try? file.close(); try? FileManager.default.removeItem(at: log) }
         process.standardOutput = file
-        process.standardError = file
+        if !json { process.standardError = file }
         let done = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in done.signal() }
         try process.run()
@@ -44,7 +44,7 @@ struct Command: Sendable {
             if process.isRunning { kill(pid, SIGKILL) }
             process.waitUntilExit()
         }
-        return Execution(status: finished ? process.terminationStatus : nil, output: try tail(log),
+        return Execution(status: finished ? process.terminationStatus : nil, output: try json ? String(contentsOf: log, encoding: .utf8) : tail(log),
                          signaled: process.terminationReason == .uncaughtSignal)
     }
 
