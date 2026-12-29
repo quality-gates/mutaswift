@@ -114,6 +114,32 @@ final class PolicyTests: XCTestCase {
         XCTAssertEqual(try Options(["--min-covered-msi=100"]).report([rows[0]], output: sink), 0)
     }
 
+    func testEmptyDiffDiagnosticIsSeparateFromReport() throws {
+        func diagnostic(_ flags: [String], _ results: [ResultRow], status: Int32) throws -> String {
+            let pipe = Pipe()
+            let saved = dup(STDERR_FILENO)
+            guard saved >= 0 else { throw Failure("Cannot save stderr") }
+            defer { close(saved) }
+            do {
+                guard dup2(pipe.fileHandleForWriting.fileDescriptor, STDERR_FILENO) >= 0 else {
+                    throw Failure("Cannot redirect stderr")
+                }
+                defer { dup2(saved, STDERR_FILENO) }
+                let code = try Options(flags + ["--json"]).report(results, output: .nullDevice)
+                XCTAssertEqual(code, status)
+            }
+            try pipe.fileHandleForWriting.close()
+            return String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        }
+
+        let diff = ["--git-diff-lines", "--git-diff-base", "origin/main"]
+        let message = "No mutants were selected for the changed lines.\n"
+        XCTAssertEqual(try diagnostic(diff, [], status: 4), message)
+        XCTAssertEqual(try diagnostic(diff + ["--ignore-msi-with-no-mutations"], [], status: 0), message)
+        XCTAssertEqual(try diagnostic([], [], status: 4), "")
+        XCTAssertEqual(try diagnostic(diff, rows, status: 0), "")
+    }
+
     func testGitHubAnnotations() throws {
         let warning = ResultRow(mutation: edit("a%,:\r\n.swift"), outcome: .survived)
         let cli = try Options(["--logger-github", "--quiet"])

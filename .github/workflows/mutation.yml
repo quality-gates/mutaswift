@@ -49,11 +49,28 @@ jobs:
         run: |
           selection=(--git-diff-lines --git-diff-base origin/main --ignore-msi-with-no-mutations)
           .build/release/mutaswift --dry-run "${selection[@]}" > .build/plan.json
-          .build/release/mutaswift --coverage "${selection[@]}" --min-msi 60 --min-covered-msi 80 --json > .build/self.json
-          python3 Scripts/check.py .build/plan.json .build/self.json --allow-empty
+          mutation_rc=0
+          check_rc=0
+          .build/release/mutaswift --coverage "${selection[@]}" --min-msi 60 --min-covered-msi 80 --json > .build/self.json || mutation_rc=$?
+          python3 Scripts/check.py .build/plan.json .build/self.json --allow-empty || check_rc=$?
+          if (( mutation_rc != 0 )); then exit "$mutation_rc"; fi
+          exit "$check_rc"
       - name: Check all production code
         if: github.event_name == 'push'
         run: |
           .build/release/mutaswift --dry-run > .build/plan.json
-          .build/release/mutaswift --coverage --min-msi 60 --min-covered-msi 80 --json > .build/self.json
-          python3 Scripts/check.py .build/plan.json .build/self.json
+          mutation_rc=0
+          check_rc=0
+          .build/release/mutaswift --coverage --min-msi 60 --min-covered-msi 80 --json > .build/self.json || mutation_rc=$?
+          python3 Scripts/check.py .build/plan.json .build/self.json || check_rc=$?
+          if (( mutation_rc != 0 )); then exit "$mutation_rc"; fi
+          exit "$check_rc"
+      - name: Upload mutation plan and report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mutation-results
+          include-hidden-files: true
+          path: |
+            .build/plan.json
+            .build/self.json

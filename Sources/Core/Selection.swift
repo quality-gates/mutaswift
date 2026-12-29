@@ -82,7 +82,7 @@ struct GitChanges {
     }
 }
 
-private struct ChangedFile {
+struct ChangedFile {
     let size: Int
     let newlines: IndexSet
     let lines: IndexSet

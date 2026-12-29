@@ -6,6 +6,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,7 +50,7 @@ class Repository(unittest.TestCase):
                 else:
                     print(result.stdout.decode().strip())
         self.assertEqual(result.returncode, rc, (args, result.stderr))
-        if rc == 3:
+        if args[0] == BINARY and rc == 3:
             self.assertEqual(result.stdout, b'')
         return result
 
@@ -118,7 +119,13 @@ class Proof(Repository):
         plan = json.loads(self.plan())
         self.test.write_text(self.test.read_text().replace('XCTAssertTrue(enabled())', '_ = enabled()'))
         self.commit('weaken test')
-        rows = json.loads(self.gate(rc=4).stdout)['results']
+        report = self.gate(rc=4)
+        (self.root / 'plan.json').write_text(json.dumps(plan))
+        (self.root / 'self.json').write_bytes(report.stdout)
+        check = self.command('python3', ROOT / 'Scripts/check.py', 'plan.json', 'self.json', '--allow-empty', rc=1)
+        self.assertIn(b'Selected 1 | killed 0 | survived 1 | MSI 0.00% | covered MSI 0.00%', check.stdout)
+        self.assertIn(f'Survived {SOURCE}:1 boolean'.encode(), check.stdout)
+        rows = json.loads(report.stdout)['results']
         self.assertEqual(rows, [dict(mutation=plan[0], outcome='survived')])
         self.assertEqual(plan[0]['line'], 1)
         print(rows)
@@ -196,6 +203,10 @@ class Selection(Repository):
             self.assertIn(f'  {event}:\n    branches: [main]', workflow)
         setup, steps = workflow.split("if: github.event_name == 'pull_request'")
         pr, push = steps.split("if: github.event_name == 'push'")
+        push, upload = push.split('if: always()')
+        self.assertRegex(upload, r'uses: actions/upload-artifact@[0-9a-f]{40}\b')
+        self.assertIn('include-hidden-files: true', upload)
+        self.assertIn('path: |\n            .build/plan.json\n            .build/self.json', upload)
         self.assertNotIn('setup-swift', workflow)
         self.assertNotIn('if:', setup)
         for text in ('fetch-depth: 0', 'git merge-base HEAD origin/main', 'sha256sum -c -',
@@ -213,8 +224,23 @@ class Selection(Repository):
             self.assertIn(f'{binary} --dry-run{selection} > .build/plan.json', step)
             self.assertIn(f'{binary} --coverage{selection} --min-msi 60 --min-covered-msi 80 --json > .build/self.json', step)
             self.assertIn('python3 Scripts/check.py .build/plan.json .build/self.json' + suffix, step)
+            self.assert_gate_status(step)
         for flag in ('--git-diff', '--ignore-msi-with-no-mutations', '--allow-empty'):
             self.assertNotIn(flag, setup + push)
+
+    def assert_gate_status(self, step):
+        # Run the workflow shell with stand-ins so neither event can mutate this repository.
+        script = textwrap.dedent(step.split('run: |\n', 1)[1].split('      - name:', 1)[0])
+        binary = self.root / '.build/release/mutaswift'
+        binary.parent.mkdir(parents=True, exist_ok=True)
+        checker = self.root / 'Scripts/check.py'
+        checker.parent.mkdir(exist_ok=True)
+        for gate, check in [(0, 0), (0, 1), (4, 1), (3, 0)]:
+            binary.write_text(f'#!/bin/sh\nif [ "$1" = --dry-run ]; then exit 0; fi\nexit {gate}\n')
+            binary.chmod(0o755)
+            checker.write_text(f'print("checked")\nraise SystemExit({check})\n')
+            result = self.command('bash', '-eo', 'pipefail', '-c', script, rc=gate or check)
+            self.assertIn(b'checked', result.stdout)
 
     def test_merge_base_and_defaults(self):
         self.command('git', 'switch', '-q', 'main')
