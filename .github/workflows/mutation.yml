@@ -1,0 +1,76 @@
+name: Mutation Testing
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify main history
+        run: |
+          git show-ref --verify --quiet refs/remotes/origin/main || git fetch origin main:refs/remotes/origin/main
+          git merge-base HEAD origin/main
+      - name: Install Swift 6.4.4 for Ubuntu 24.04 x86_64
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential libcurl4t64 libncurses6 libsqlite3-0 libxml2 zlib1g-dev
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://download.swift.org/swift-6.4.4-release/ubuntu2404/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE-ubuntu24.04.tar.gz -o swift.tgz
+          echo "d43c5cd756284117b617ffc7a2bfa262073c2777eb13c26ef5f2fc68b6e28ef6  swift.tgz" | sha256sum -c -
+          mkdir swift
+          tar -xzf swift.tgz --strip-components=1 -C swift
+          echo "$RUNNER_TEMP/swift/usr/bin" >> "$GITHUB_PATH"
+          echo "SWIFT_HOST_LIB=$RUNNER_TEMP/swift/usr/lib/swift/host" >> "$GITHUB_ENV"
+      - name: Build and test
+        run: |
+          swift --version
+          swift build --disable-automatic-resolution
+          swift test --disable-automatic-resolution
+          swift build --disable-automatic-resolution -c release
+      - name: Verify selection and mutation gates on fixtures
+        run: python3 Scripts/diff-aware-proof.py
+      - name: Check changed lines
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          selection=(--git-diff-lines --git-diff-base origin/main --ignore-msi-with-no-mutations)
+          .build/release/mutaswift --dry-run "${selection[@]}" > .build/plan.json
+          mutation_rc=0
+          check_rc=0
+          .build/release/mutaswift --coverage "${selection[@]}" --min-msi 60 --min-covered-msi 80 --json > .build/self.json || mutation_rc=$?
+          python3 Scripts/check.py .build/plan.json .build/self.json --allow-empty || check_rc=$?
+          if (( mutation_rc != 0 )); then exit "$mutation_rc"; fi
+          exit "$check_rc"
+      - name: Check all production code
+        if: github.event_name == 'push'
+        run: |
+          .build/release/mutaswift --dry-run > .build/plan.json
+          mutation_rc=0
+          check_rc=0
+          .build/release/mutaswift --coverage --min-msi 60 --min-covered-msi 80 --json > .build/self.json || mutation_rc=$?
+          python3 Scripts/check.py .build/plan.json .build/self.json || check_rc=$?
+          if (( mutation_rc != 0 )); then exit "$mutation_rc"; fi
+          exit "$check_rc"
+      - name: Upload mutation plan and report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mutation-results
+          include-hidden-files: true
+          path: |
+            .build/plan.json
+            .build/self.json

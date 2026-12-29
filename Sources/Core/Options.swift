@@ -110,7 +110,9 @@ struct Options {
       --batch-size N             Maximum edits compiled together
       --enable NAME | --disable NAME    Filter operators, trailing * matches a prefix
       --include PATH | --exclude PATH   Filter by root-relative path prefix
-      --git-diff-lines           Restrict to tracked lines changed since the merge base
+      --git-diff-lines           Select edits spanning tracked changes since the merge base
+                                 Includes whitespace changes and both neighbours of deletions
+                                 Renames count as additions. Untracked files are ignored.
       --git-diff-base REF        Compare against REF (default origin/HEAD or master)
       --run-mutant-id ID         Replay a JSON id (repeat for distinct edits)
       --limit N                  Run the first N selected edits
