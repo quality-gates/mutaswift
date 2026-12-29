@@ -276,17 +276,26 @@ private final class Discovery: Calls {
     }
 
     override func visit(_ node: ArrayExprSyntax) -> SyntaxVisitorContinueKind {
-        if !node.elements.isEmpty, !typeReference(node) { emit(node, "array", "[]") }
+        if isConstructor(node) { return .skipChildren }
+        if !node.elements.isEmpty, !isMetatype(node) { emit(node, "array", "[]") }
         return .visitChildren
     }
 
     override func visit(_ node: DictionaryExprSyntax) -> SyntaxVisitorContinueKind {
-        if case .elements = node.content, !typeReference(node) { emit(node, "dictionary", "[:]") }
+        if isConstructor(node) { return .skipChildren }
+        if case .elements = node.content, !isMetatype(node) { emit(node, "dictionary", "[:]") }
         return .visitChildren
     }
 }
 
-private func typeReference(_ node: some ExprSyntaxProtocol) -> Bool {
-    if let call = node.parent?.as(FunctionCallExprSyntax.self) { return call.calledExpression.id == node.id }
+private func isConstructor(_ node: some ExprSyntaxProtocol) -> Bool {
+    if isMetatype(node), let member = node.parent?.as(MemberAccessExprSyntax.self) {
+        return isConstructor(member)
+    }
+    return node.parent?.as(FunctionCallExprSyntax.self)?.calledExpression.id == node.id
+        || node.parent?.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "init"
+}
+
+private func isMetatype(_ node: some ExprSyntaxProtocol) -> Bool {
     return node.parent?.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "self"
 }
