@@ -73,6 +73,7 @@ struct GitChanges {
     private func diff(_ hash: String, _ options: [String], _ path: String) throws -> String {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }
+        // Treat renames as additions so every mutation at the new path is checked, even for unchanged content.
         var args = ["diff", "--relative", "--no-color", "--no-ext-diff", "--no-textconv",
                     "--no-renames", "--output=" + file.path]
         args.append(contentsOf: options)

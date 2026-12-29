@@ -174,7 +174,10 @@ class Selection(Repository):
     def test_G3_N7_rename(self):
         self.b.rename(self.b.with_name('Moved.swift'))
         self.commit('rename')
-        rows = self.golden('rename', self.plan())
+        plan = self.plan()
+        self.command('git', 'config', 'diff.renames', 'copies')
+        self.assertEqual(self.plan(), plan)
+        rows = self.golden('rename', plan)
         self.assertEqual([m['path'] for m in rows], ['Sources/Pricing/Moved.swift'] * 2)
 
     def test_G4_multiline(self):
@@ -193,9 +196,17 @@ class Selection(Repository):
             self.assertIn(f'  {event}:\n    branches: [main]', workflow)
         setup, steps = workflow.split("if: github.event_name == 'pull_request'")
         pr, push = steps.split("if: github.event_name == 'push'")
-        for text in ('fetch-depth: 0', 'git merge-base HEAD origin/main',
-                     'swift build --disable-automatic-resolution -c release'):
+        self.assertNotIn('setup-swift', workflow)
+        self.assertNotIn('if:', setup)
+        for text in ('fetch-depth: 0', 'git merge-base HEAD origin/main', 'sha256sum -c -',
+                     'swift-6.4.4-RELEASE-ubuntu24.04.tar.gz', 'GITHUB_PATH', 'SWIFT_HOST_LIB'):
             self.assertIn(text, setup)
+        commands = [line.strip().removeprefix('run: ') for line in setup.splitlines()]
+        required = ['swift --version', 'swift build --disable-automatic-resolution',
+                    'swift test --disable-automatic-resolution',
+                    'swift build --disable-automatic-resolution -c release',
+                    'python3 Scripts/diff-aware-proof.py']
+        self.assertEqual([cmd for cmd in commands if cmd in required], required)
         self.assertIn('selection=(--git-diff-lines --git-diff-base origin/main --ignore-msi-with-no-mutations)', pr)
         for step, selection, suffix in [(pr, ' "${selection[@]}"', ' --allow-empty'), (push, '', '')]:
             binary = '.build/release/mutaswift'
