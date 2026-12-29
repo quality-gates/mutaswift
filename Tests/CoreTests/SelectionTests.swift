@@ -44,13 +44,20 @@ final class SelectionTests: XCTestCase {
         -old
         +new
         """
-        XCTAssertEqual(try Array(addedLines(patch)), [1, 2, 19])
-        XCTAssertTrue(try addedLines("").isEmpty)
+        XCTAssertEqual(try Array(addedLines(patch, lineCount: 19)), [1, 2, 4, 5, 19])
+        XCTAssertTrue(try addedLines("", lineCount: 0).isEmpty)
         let crlf = "@@ -1 +1 @@\n-a\r\n+b\r\n@@ -5 +5 @@\n-c\r\n+d\r\n"
-        XCTAssertEqual(try Array(addedLines(crlf)), [1, 5])
-        for malformed in ["@@ a", "@@ -1 -1 @@", "@@ -1 +a @@", "@@ -1 +2,X @@",
+        XCTAssertEqual(try Array(addedLines(crlf, lineCount: 5)), [1, 5])
+        XCTAssertEqual(try Array(addedLines("@@ -1 +0,0 @@", lineCount: 3)), [1])
+        XCTAssertEqual(try Array(addedLines("@@ -4 +3,0 @@", lineCount: 3)), [3])
+        XCTAssertTrue(try addedLines("@@ -1 +0,0 @@", lineCount: 0).isEmpty)
+    }
+
+    func testMalformedHunks() throws {
+        for malformed in ["@@ -1 +2, @@", "@@ -1 +2,1,0 @@", "@@ -1 +2 broken",
+                          "@@ a", "@@ -1 -1 @@", "@@ -1 +a @@", "@@ -1 +2,X @@",
                           "@@ -1 +-1 @@", "@@ -1 +2,-1 @@", "@@ -1 +2,\(Int.max) @@"] {
-            XCTAssertThrowsError(try addedLines(malformed))
+            XCTAssertThrowsError(try addedLines(malformed, lineCount: 5))
         }
         XCTAssertThrowsError(try Options(["--git-diff-lines", "--git-diff-base=-c"]))
         XCTAssertThrowsError(try Options(["--git-diff-base", "A", "--git-diff-base", "B"]))

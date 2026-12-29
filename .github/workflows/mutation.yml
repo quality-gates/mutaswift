@@ -1,0 +1,48 @@
+name: Mutation Testing
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify main history
+        run: |
+          git show-ref --verify --quiet refs/remotes/origin/main || git fetch origin main:refs/remotes/origin/main
+          git merge-base HEAD origin/main
+      - uses: swift-actions/setup-swift@7e293214cba9e9225c93ce3267f17f6efdb656a8
+        with:
+          swift-version: '6.4.4'
+      - name: Build release mutaswift
+        run: |
+          export SWIFT_HOST_LIB="$(swift -print-target-info | jq -r .paths.runtimeResourcePath)/host"
+          echo "SWIFT_HOST_LIB=$SWIFT_HOST_LIB" >> "$GITHUB_ENV"
+          swift build --disable-automatic-resolution -c release
+      - name: Test diff selection and workflow contract
+        run: python3 Scripts/diff-aware-proof.py Selection
+      - name: Check changed lines
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          selection=(--git-diff-lines --git-diff-base origin/main --ignore-msi-with-no-mutations)
+          .build/release/mutaswift --dry-run "${selection[@]}" > .build/plan.json
+          .build/release/mutaswift --coverage "${selection[@]}" --min-msi 60 --min-covered-msi 80 --json > .build/self.json
+          python3 Scripts/check.py .build/plan.json .build/self.json --allow-empty
+      - name: Check all production code
+        if: github.event_name == 'push'
+        run: |
+          .build/release/mutaswift --dry-run > .build/plan.json
+          .build/release/mutaswift --coverage --min-msi 60 --min-covered-msi 80 --json > .build/self.json
+          python3 Scripts/check.py .build/plan.json .build/self.json

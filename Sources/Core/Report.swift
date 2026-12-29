@@ -43,7 +43,12 @@ extension Options {
     ) throws -> Int32 {
         let stats = Summary(rows, coverage: coverage)
         try write(Report(summary: stats, results: rows), to: output, directory: directory)
-        if rows.isEmpty { return args.flags.contains(.allowEmpty) ? 0 : 4 }
+        if rows.isEmpty {
+            if args.flags.contains(.diff) {
+                FileHandle.standardError.write(Data("No mutants were selected for the changed lines.\n".utf8))
+            }
+            return args.flags.contains(.allowEmpty) ? 0 : 4
+        }
         let accepted = try acceptsSurvivors(rows, directory: directory)
         return accepted && passes(stats) ? 0 : 4
     }

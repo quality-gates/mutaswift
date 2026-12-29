@@ -1,0 +1,1 @@
+[{"column":39,"end":47,"id":"Sources/Pricing/A.swift@38-47:arithmetic:eCAtIHg=","kind":"arithmetic","line":1,"path":"Sources/Pricing/A.swift","replacement":"x - x","start":38},{"column":39,"end":47,"id":"Sources/Pricing/A.swift@38-47:extended.operand.left:eA==","kind":"extended.operand.left","line":1,"path":"Sources/Pricing/A.swift","replacement":"x","start":38}]
