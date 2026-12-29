@@ -15,6 +15,14 @@ final class DiscoveryTests: XCTestCase {
                        expected, source, file: file, line: line)
     }
 
+    func testNestedCollectionTypes() throws {
+        for source in ["[[Int]].self.init()", "[[Int]].init()", "[[String]]()", "[[String: Int]]()", "[String: [[Int]]]()"] {
+            XCTAssertTrue(try discover(source, path: "A.swift").isEmpty, source)
+        }
+        try expect("[[Int]](repeating: [1], count: 2)", "[1]", ["array": ["[]"]])
+        try expect("[[1]].self", "[1]", ["array": ["[]"]])
+    }
+
     func testBinaryOperators() throws {
         let examples = [
             ("comparison", "== !=,!= ==,=== !==,!== ===,< >= <=,<= > <,> <= >=,>= < >"),
