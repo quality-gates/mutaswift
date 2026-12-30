@@ -15,8 +15,10 @@ struct Rendering {
         guard lines.indices.contains(line - 1) else { return [] }
         let text = lines[line - 1]
         let start = source.utf8.distance(from: source.startIndex, to: text.startIndex)
-        let inner = spans.filter { $0.range.contains(start + column - 1) }.min { $0.range.count < $1.range.count }
-        if let inner { return [inner.id] }
+        if (1...text.count + 1).contains(column) {
+            let around = spans.filter { $0.range.contains(start + column - 1) }
+            if let inner = around.min(by: { $0.range.count < $1.range.count }) { return [inner.id] }
+        }
         return spans.filter { $0.range.overlaps(start..<start + text.count) }.map(\.id)
     }
 }

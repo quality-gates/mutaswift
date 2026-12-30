@@ -73,4 +73,26 @@ final class DivideTests: XCTestCase {
         }
         XCTAssertEqual(Diagnostics(noise).edits(in: ["Sources/A.swift": rendering]), [])
     }
+
+    func testUnusualPositionsMapToEdits() {
+        let text = "f(\n  a,\n  b\n)\ng(c)"
+        func edit(_ id: Int, _ start: Int, _ end: Int) -> Edit {
+            Edit(id: id, mutation: Mutation(path: "A.swift", line: 1, column: 1, kind: "x",
+                                            start: start, end: end, replacement: "0"))
+        }
+        let whole = text.utf8.count
+        let rendering = Schema(bytes: Array(text.utf8), edits: [edit(1, 0, whole - 5), edit(2, whole - 2, whole - 1)]).render()
+        XCTAssertEqual(rendering.edits(line: 2, column: 3), [1])
+        XCTAssertEqual(rendering.edits(line: 4, column: 1), [1])
+        XCTAssertEqual(rendering.edits(line: 5, column: 1), [2])
+        XCTAssertEqual(rendering.edits(line: 1, column: 500), [1])
+        XCTAssertEqual(rendering.edits(line: 5, column: .max), [2])
+
+        let other = Schema(bytes: Array("d".utf8), edits: [edit(3, 0, 1)]).render()
+        for _ in 0..<20 {
+            let files = ["Sources/A.swift": rendering, "Features/Sources/A.swift": other]
+            XCTAssertEqual(Diagnostics("/x/Features/Sources/A.swift:1:1: error: bad").edits(in: files), [3])
+            XCTAssertEqual(Diagnostics("/x/Sources/A.swift:5:1: error: bad").edits(in: files), [2])
+        }
+    }
 }

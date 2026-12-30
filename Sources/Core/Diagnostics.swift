@@ -14,7 +14,7 @@ struct Diagnostics {
 
     func edits(in renderings: [String: Rendering]) -> Set<Int> {
         Set(errors.flatMap { error in
-            let file = renderings.first { error.path.hasSuffix("/" + $0.key) }
+            let file = renderings.filter { error.path.hasSuffix("/" + $0.key) }.max { $0.key.count < $1.key.count }
             return file?.value.edits(line: error.line, column: error.column) ?? []
         })
     }
