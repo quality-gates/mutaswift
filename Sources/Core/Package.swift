@@ -70,9 +70,11 @@ struct Project {
                 }
             }
         }
-        return [Command(root: root, arguments: ["swift", "test", "--build-system", "native", "--skip-build"])]
+        let system = ["--build-system", "native"]
         #else
-        return [Command(root: root, arguments: ["swift", "test", "--skip-build"])]
+        let system = [String]()
         #endif
+        // SwiftPM holds its lock for the whole test run, so workers would queue and time out waiting.
+        return [Command(root: root, arguments: ["swift", "test"] + system + ["--skip-build", "--ignore-lock"])]
     }
 }

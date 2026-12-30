@@ -43,7 +43,12 @@ struct Suite: Sendable {
 
 private final class Rows: @unchecked Sendable {
     private let lock = NSLock()
+    private var pending: ArraySlice<Edit>
     private var results = [Int: Result<ResultRow, Error>]()
+
+    init(_ edits: [Edit]) { pending = edits[...] }
+
+    func next() -> Edit? { lock.withLock { pending.popFirst() } }
 
     func insert(_ result: Result<ResultRow, Error>, for id: Int) {
         lock.withLock { results[id] = result }
@@ -169,11 +174,9 @@ struct Runner {
     }
 
     func evaluate(_ edits: [Edit], _ suite: Suite, covered: Set<Int>?, mapping: [Int: Suite] = [:]) throws -> [ResultRow] {
-        let rows = Rows()
-        let jobs = min(options.jobs, edits.count)
-        DispatchQueue.concurrentPerform(iterations: jobs) { worker in
-            for index in stride(from: worker, to: edits.count, by: jobs) {
-                let edit = edits[index]
+        let rows = Rows(edits)
+        DispatchQueue.concurrentPerform(iterations: min(options.jobs, edits.count)) { _ in
+            while let edit = rows.next() {
                 rows.insert(Result {
                     let skip = covered?.contains(edit.id) == false
                     let outcome = try skip ? Outcome.uncovered : (mapping[edit.id] ?? suite).outcome(edit.id)

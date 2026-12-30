@@ -96,7 +96,7 @@ P=/path/to/your/package
 | Try more comparisons, arithmetic, bitwise operations and integer constants | `--exhaustive` |
 | Focus on integer literals | `--enable 'integer.*'` |
 | Skip a directory or operator | `--exclude Sources/Generated/` or `--disable comparison` |
-| Run tests that share files or ports sequentially | `--jobs 1` |
+| Run one copy of your suite at a time if tests share files or ports | `--jobs 1` |
 
 The default rules can replace `cart.append(item)` with `cart.insert(item, at: 0)`. A test that checks only `cart.contains(item)` misses the change. Start with `["milk"]`, add `"tea"` and assert the full order with `XCTAssertEqual(cart, ["milk", "tea"])`.
 
@@ -138,7 +138,7 @@ By default, SwiftSyntax parses non-hidden Swift files under `Sources`. The defau
 
 Some changes need individual builds, including the removal of a `defer` block and changes to declarations. mutaswift also retries `extended.*` expressions individually if instrumentation fails in isolation. Individual builds run the full suite without tracing, even with `--per-test`. These results count toward covered MSI even if tests never reach the edit. Use a small selection first on large packages.
 
-Four workers share the scratch package by default. The timeout is ten seconds per test command. Use `--batch-size 1` to investigate compiler issues or interactions between edits.
+Four workers share the scratch package by default, so up to four copies of your suite run at once. This includes Swift Testing suites. If your tests share files or ports, use `--jobs 1`; otherwise they can fail for reasons unrelated to the edit and count as kills. The timeout is ten seconds per test command. Use `--batch-size 1` to investigate compiler issues or interactions between edits.
 
 ### Compatibility and limits
 
