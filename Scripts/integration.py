@@ -43,3 +43,25 @@ with tempfile.TemporaryDirectory() as tmp:
     summary = run()['summary']
     assert min(summary[key] for key in ('killedCount', 'escapedCount', 'notCoveredCount')) > 0
     print('Swift Testing passed', summary)
+    running = Path(tmp) / 'running'
+    running.mkdir()
+    tests.write_text(f'''import Foundation
+import Testing
+@testable import Pricing
+@Test func boundary() throws {{
+    #expect(eligible(units: 3, member: true))
+    guard let id = ProcessInfo.processInfo.environment["MUTASWIFT_ID"] else {{ return }}
+    let folder = "{running}/", files = FileManager.default
+    try Data().write(to: URL(fileURLWithPath: folder + id))
+    for _ in 0..<40 where try files.contentsOfDirectory(atPath: folder).count < 2 {{
+        Thread.sleep(forTimeInterval: 0.05)
+    }}
+    if try files.contentsOfDirectory(atPath: folder).count > 1 {{
+        try Data().write(to: URL(fileURLWithPath: "{tmp}/overlapped"))
+    }}
+    try files.removeItem(atPath: folder + id)
+}}
+''')
+    run('--jobs', '2', '--limit', '4')
+    assert (Path(tmp) / 'overlapped').exists(), 'Swift Testing workers ran one at a time'
+    print('Swift Testing workers overlap', flush=True)
