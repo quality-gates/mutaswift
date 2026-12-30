@@ -96,7 +96,7 @@ P=/path/to/your/package
 | Try more comparisons, arithmetic, bitwise operations and integer constants | `--exhaustive` |
 | Focus on integer literals | `--enable 'integer.*'` |
 | Skip a directory or operator | `--exclude Sources/Generated/` or `--disable comparison` |
-| Run tests that share files or ports sequentially | `--jobs 1` |
+| Run one copy of your suite at a time if tests share files or ports | `--jobs 1` |
 
 The default rules can replace `cart.append(item)` with `cart.insert(item, at: 0)`. A test that checks only `cart.contains(item)` misses the change. Start with `["milk"]`, add `"tea"` and assert the full order with `XCTAssertEqual(cart, ["milk", "tea"])`.
 

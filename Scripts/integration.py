@@ -63,7 +63,7 @@ import Testing
 }}
 ''')
     alone = run('--jobs', '1', '--limit', '4')['results']
-    assert not (Path(tmp) / 'overlapped').exists()
+    assert not (Path(tmp) / 'overlapped').exists() and not any(running.iterdir())
     assert 'timeout' not in [r['outcome'] for r in alone]
     assert run('--jobs', '2', '--limit', '4')['results'] == alone
     assert (Path(tmp) / 'overlapped').exists(), 'Swift Testing workers ran one at a time'
