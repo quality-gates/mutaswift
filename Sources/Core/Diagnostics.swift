@@ -12,8 +12,10 @@ struct Diagnostics {
         }
     }
 
+    /// Names no edits when code reads its own position, because new groupings could move it and change outcomes.
     func edits(in renderings: [String: Rendering]) -> Set<Int> {
-        Set(errors.flatMap { error in
+        if renderings.values.contains(where: { $0.source.contains(#/#(line|column)\b/#) }) { return [] }
+        return Set(errors.flatMap { error in
             let file = renderings.filter { error.path.hasSuffix("/" + $0.key) }.max { $0.key.count < $1.key.count }
             return file?.value.edits(line: error.line, column: error.column) ?? []
         })

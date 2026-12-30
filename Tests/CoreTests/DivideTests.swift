@@ -74,6 +74,14 @@ final class DivideTests: XCTestCase {
         XCTAssertEqual(Diagnostics(noise).edits(in: ["Sources/A.swift": rendering]), [])
     }
 
+    func testCodeThatReadsItsPositionIsNotSplitByErrors() {
+        for (text, expected) in [("d; #line", []), ("d; #column", []), ("d; #lines", [3])] as [(String, Set<Int>)] {
+            let site = Mutation(path: "A.swift", line: 1, column: 1, kind: "x", start: 0, end: 1, replacement: "0")
+            let rendering = Schema(bytes: Array(text.utf8), edits: [Edit(id: 3, mutation: site)]).render()
+            XCTAssertEqual(Diagnostics("/x/A.swift:1:1: error: bad").edits(in: ["A.swift": rendering]), expected)
+        }
+    }
+
     func testUnusualPositionsMapToEdits() {
         let text = "f(\n  a,\n  b\n)\ng(c)"
         func edit(_ id: Int, _ start: Int, _ end: Int) -> Edit {

@@ -175,6 +175,16 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(report['summary']['coveredCodeMsi'], 1 / 3)
         self.assertEqual(report['summary']['skippedCount'], 2)
 
+    def test_source_positions(self):
+        for result, outcome in (('b || #line > 8', 'killed'), ('n == 3 && (b || #line <= 8)', 'survived')):
+            with self.subTest(result=result):
+                self.source.write_text('func enabled() -> Bool {\n    let n = Int(\n        1\n    ) + 2\n'
+                                       '    let s = "a"; _ = s + s\n    let b = true\n'
+                                       f'    return {result}\n}}')
+                rows = self.cli('--enable', 'arithmetic', '--enable', 'boolean')['results']
+                self.assertEqual([r['outcome'] for r in rows], ['killed' if 'n ==' in result else 'survived',
+                                                                'invalid', outcome])
+
     def test_corrupt_snapshot(self):
         snapshot = self.package / 'known.json'
         snapshot.write_bytes(b'broken')
