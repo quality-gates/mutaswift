@@ -9,17 +9,12 @@ struct Rendering {
     let source: String
     let spans: [(id: Int, range: Range<Int>)]
 
-    /// The innermost edit around a position, or every edit that shares its line.
-    func edits(line: Int, column: Int) -> [Int] {
+    /// The innermost edit around a compiler position.
+    func edit(line: Int, column: Int) -> Int? {
         let lines = source.utf8.split(separator: UInt8(ascii: "\n"), maxSplits: line, omittingEmptySubsequences: false)
-        guard lines.indices.contains(line - 1) else { return [] }
-        let text = lines[line - 1]
-        let start = source.utf8.distance(from: source.startIndex, to: text.startIndex)
-        if (1...text.count + 1).contains(column) {
-            let around = spans.filter { $0.range.contains(start + column - 1) }
-            if let inner = around.min(by: { $0.range.count < $1.range.count }) { return [inner.id] }
-        }
-        return spans.filter { $0.range.overlaps(start..<start + text.count) }.map(\.id)
+        guard lines.indices.contains(line - 1), (1...lines[line - 1].count + 1).contains(column) else { return nil }
+        let offset = source.utf8.distance(from: source.startIndex, to: lines[line - 1].startIndex) + column - 1
+        return spans.filter { $0.range.contains(offset) }.min { $0.range.count < $1.range.count }?.id
     }
 }
 

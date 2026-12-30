@@ -123,27 +123,22 @@ struct Runner {
         })
     }
 
-    /// Compiler errors only choose how to split a rejected batch. Every edit still compiles in a batch or fails alone.
-    static func divide(_ edits: [Edit], attempt: ([Edit]) throws -> Attempt,
+    /// Halves a rejected batch. Halves holding an edit that compiler errors point to are split again without a build,
+    /// so correct errors save builds without changing which edits share one.
+    static func divide(_ edits: [Edit], suspects: Set<Int> = [], attempt: ([Edit]) throws -> Attempt,
                        single: (Edit) throws -> ResultRow) throws -> [ResultRow] {
-        let suspects: Set<Int>
-        switch try attempt(edits) {
-        case .completed(let rows): return rows
-        case .rejected(let ids): suspects = ids
+        var suspects = suspects
+        if edits.count < 2 || suspects.isDisjoint(with: edits.map(\.id)) {
+            switch try attempt(edits) {
+            case .completed(let rows): return rows
+            case .rejected(let ids): suspects = ids
+            }
         }
         if edits.count < 2 { return try edits.map(single) }
-        let accused = edits.filter { suspects.contains($0.id) }
-        let parts: [[Edit]]
-        if accused.isEmpty || accused.count == edits.count {
-            let middle = edits.count / 2
-            parts = [Array(edits.prefix(middle)), Array(edits.dropFirst(middle))]
-        } else {
-            parts = [edits.filter { !suspects.contains($0.id) }] + accused.map { [$0] }
+        let middle = edits.count / 2
+        return try [edits.prefix(middle), edits.dropFirst(middle)].flatMap {
+            try divide(Array($0), suspects: suspects, attempt: attempt, single: single)
         }
-        let rows = try parts.flatMap { part in
-            try zip(part, divide(part, attempt: attempt, single: single)).map { ($0.id, $1) }
-        }
-        return rows.sorted { $0.0 < $1.0 }.map(\.1)
     }
 
     private func individual(_ edit: Edit, _ suite: Suite) throws -> ResultRow {
