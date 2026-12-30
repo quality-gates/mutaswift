@@ -138,9 +138,7 @@ By default, SwiftSyntax parses non-hidden Swift files under `Sources`. The defau
 
 Some changes need individual builds, including the removal of a `defer` block and changes to declarations. mutaswift also retries `extended.*` expressions individually if instrumentation fails in isolation. Individual builds run the full suite without tracing, even with `--per-test`. These results count toward covered MSI even if tests never reach the edit. Use a small selection first on large packages.
 
-Four workers share the scratch package by default, so up to four copies of your suite run at once. This includes Swift Testing suites. If your tests share files or ports, use `--jobs 1`; otherwise they can fail for reasons unrelated to the edit and count as kills. The timeout is ten seconds per test command.
-
-Edits compiled together can affect each other. For example, an edit that spans several lines can shift `#line` for the code below it. Use `--batch-size 1` to investigate compiler issues or interactions between edits.
+Four workers share the scratch package by default, so up to four copies of your suite run at once. This includes Swift Testing suites. If your tests share files or ports, use `--jobs 1`; otherwise they can fail for reasons unrelated to the edit and count as kills. The timeout is ten seconds per test command. Use `--batch-size 1` to investigate compiler issues or interactions between edits.
 
 ### Compatibility and limits
 

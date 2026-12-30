@@ -175,26 +175,6 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(report['summary']['coveredCodeMsi'], 1 / 3)
         self.assertEqual(report['summary']['skippedCount'], 2)
 
-    def test_batches_match_plain_halving(self):
-        self.source.with_name('Caller.swift').write_text('func callerLine(_ line: Int = #line) -> Int { line }\n')
-        for line in ('#line', 'callerLine()'):
-            for result, outcomes in ((f'b || {line} > 8', ['survived', 'invalid', 'killed']),
-                                     (f'n == 3 && (b || {line} <= 8)', ['killed', 'invalid', 'survived'])):
-                with self.subTest(result=result):
-                    self.source.write_text('func enabled() -> Bool {\n    let n = Int(\n        1\n    ) + 2\n'
-                                           '    let s = "a"; _ = s + s\n    let b = true\n'
-                                           f'    return {result}\n}}')
-                    rows = self.cli('--enable', 'arithmetic', '--enable', 'boolean')['results']
-                    self.assertEqual([r['outcome'] for r in rows], outcomes)
-
-    def test_batches_keep_inferred_types(self):
-        self.source.write_text('struct A {}\nfunc + (a: A, n: Int) -> Int { 1 }\nfunc - (a: A, n: Int) -> Int? { nil }\n'
-                               'func enabled() -> Bool {\n    let v = A() + 1\n    let s = "a"\n    _ = s + s\n'
-                               '    let b = true\n    let text = String(describing: v)\n'
-                               '    return text != "nil" && (b || text == "1")\n}')
-        rows = self.cli('--enable', 'arithmetic', '--enable', 'boolean')['results']
-        self.assertEqual([r['outcome'] for r in rows], ['killed', 'invalid', 'survived'])
-
     def test_corrupt_snapshot(self):
         snapshot = self.package / 'known.json'
         snapshot.write_bytes(b'broken')

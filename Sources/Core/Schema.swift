@@ -5,24 +5,11 @@ struct Edit: Sendable {
     let mutation: Mutation
 }
 
-struct Rendering {
-    let source: String
-    let spans: [(id: Int, range: Range<Int>)]
-
-    /// The innermost edit around a compiler position.
-    func edit(line: Int, column: Int) -> Int? {
-        let lines = source.utf8.split(separator: UInt8(ascii: "\n"), maxSplits: line, omittingEmptySubsequences: false)
-        guard lines.indices.contains(line - 1), (1...lines[line - 1].count + 1).contains(column) else { return nil }
-        let offset = source.utf8.distance(from: source.startIndex, to: lines[line - 1].startIndex) + column - 1
-        return spans.filter { $0.range.contains(offset) }.min { $0.range.count < $1.range.count }?.id
-    }
-}
-
 struct Schema {
     let bytes: [UInt8]
     let edits: [Edit]
 
-    func render() -> Rendering {
+    func render() -> String {
         let ordered = edits.sorted { a, b in
             if a.mutation.start == b.mutation.start {
                 return a.mutation.end > b.mutation.end
@@ -31,23 +18,24 @@ struct Schema {
         }
         var output = ""
         var cursor = 0
-        var open = [(edit: Edit, start: Int)]()
-        var spans = [(id: Int, range: Range<Int>)]()
-        func close(_ item: (edit: Edit, start: Int)) {
-            output.append(slice(cursor, item.edit.mutation.end) + "))")
-            cursor = item.edit.mutation.end
-            spans.append((item.edit.id, item.start..<output.utf8.count))
-        }
+        var ends = [Int]()
         for edit in ordered {
             let site = edit.mutation
-            while let last = open.last, last.edit.mutation.end <= site.start { close(open.removeLast()) }
+            while let end = ends.last, end <= site.start {
+                output.append(slice(cursor, end) + "))")
+                cursor = end
+                ends.removeLast()
+            }
             output.append(slice(cursor, site.start))
-            open.append((edit, output.utf8.count))
             output += "(__mutaswiftHit(\(edit.id)) ? (\(site.replacement)) : ("
             cursor = site.start
+            ends.append(site.end)
         }
-        while let last = open.popLast() { close(last) }
-        return Rendering(source: "\(output)\(slice(cursor, bytes.count))\(Self.probe)", spans: spans)
+        for end in ends.reversed() {
+            output.append(slice(cursor, end) + "))")
+            cursor = end
+        }
+        return "\(output)\(slice(cursor, bytes.count))\(Self.probe)"
     }
 
     private func slice(_ start: Int, _ end: Int) -> String {

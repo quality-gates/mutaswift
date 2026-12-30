@@ -71,11 +71,6 @@ private extension Edit {
     }
 }
 
-enum Attempt {
-    case completed([ResultRow])
-    case rejected(Set<Int>)
-}
-
 struct Runner {
     let project: Project
     let options: Options
@@ -117,28 +112,17 @@ struct Runner {
     }
 
     func batch(_ edits: [Edit], _ suite: Suite) throws -> [ResultRow] {
-        try Self.divide(edits, attempt: { try attempt($0, suite) }, single: { edit in
-            if edit.mutation.kind.hasPrefix("extended.") { return try individual(edit, suite) }
-            return ResultRow(mutation: edit.mutation, outcome: .invalid)
-        })
-    }
-
-    /// Halves a rejected batch. Halves holding an edit that compiler errors point to are split again without a build,
-    /// so correct errors save builds without changing which edits share one.
-    static func divide(_ edits: [Edit], suspects: Set<Int> = [], attempt: ([Edit]) throws -> Attempt,
-                       single: (Edit) throws -> ResultRow) throws -> [ResultRow] {
-        var suspects = suspects
-        if edits.count < 2 || suspects.isDisjoint(with: edits.map(\.id)) {
-            switch try attempt(edits) {
-            case .completed(let rows): return rows
-            case .rejected(let ids): suspects = ids
+        if let rows = try attempt(edits, suite) { return rows }
+        let middle = edits.count / 2
+        guard edits.indices.dropFirst().contains(middle) else {
+            return try edits.map { edit in
+                if edit.mutation.kind.hasPrefix("extended.") { return try individual(edit, suite) }
+                return ResultRow(mutation: edit.mutation, outcome: .invalid)
             }
         }
-        if edits.count < 2 { return try edits.map(single) }
-        let middle = edits.count / 2
-        return try [edits.prefix(middle), edits.dropFirst(middle)].flatMap {
-            try divide(Array($0), suspects: suspects, attempt: attempt, single: single)
-        }
+        var left = try batch(Array(edits.prefix(middle)), suite)
+        left.append(contentsOf: try batch(Array(edits.dropFirst(middle)), suite))
+        return left
     }
 
     private func individual(_ edit: Edit, _ suite: Suite) throws -> ResultRow {
@@ -155,35 +139,33 @@ struct Runner {
         return ResultRow(mutation: site, outcome: outcome)
     }
 
-    private func attempt(_ edits: [Edit], _ suite: Suite) throws -> Attempt {
+    private func attempt(_ edits: [Edit], _ suite: Suite) throws -> [ResultRow]? {
         var originals = [URL: Data]()
-        var renderings = [String: Rendering]()
         for (path, group) in Dictionary(grouping: edits, by: { $0.mutation.path }) {
             let url = try project.local(path)
             let data = try Data(contentsOf: url)
             originals[url] = data
-            let rendering = Schema(bytes: Array(data), edits: group).render()
-            renderings[path] = rendering
-            try rendering.source.write(to: url, atomically: true, encoding: .utf8)
+            let source = Schema(bytes: Array(data), edits: group).render()
+            try source.write(to: url, atomically: true, encoding: .utf8)
         }
-        let result = try test(edits, suite, renderings)
+        let rows = try test(edits, suite)
         for (file, data) in originals { try data.write(to: file, options: .atomic) }
-        return result
+        return rows
     }
 
-    private func test(_ edits: [Edit], _ suite: Suite, _ renderings: [String: Rendering]) throws -> Attempt {
+    private func test(_ edits: [Edit], _ suite: Suite) throws -> [ResultRow]? {
         let result = try build()
         if result.status == nil { throw Failure("Build timed out") }
-        if result.status != 0 { return .rejected(Diagnostics(result.output).edits(in: renderings)) }
+        if result.status != 0 { return nil }
         let trace = project.root.appendingPathComponent(".trace-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: trace, withIntermediateDirectories: false)
         let output: String
         do {
             output = try suite.baseline(options.coverage ? ["MUTASWIFT_TRACE": trace.path] : [:])
-        } catch { return .rejected([]) }
+        } catch { return nil }
         let hits = try FileManager.default.contentsOfDirectory(atPath: trace.path).compactMap(Int.init)
         let mapping = selection(suite, output, trace)
-        return .completed(try evaluate(edits, suite, covered: options.coverage ? Set(hits) : nil, mapping: mapping))
+        return try evaluate(edits, suite, covered: options.coverage ? Set(hits) : nil, mapping: mapping)
     }
 
     private func selection(_ suite: Suite, _ output: String, _ trace: URL) -> [Int: Suite] {
