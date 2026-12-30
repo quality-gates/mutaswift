@@ -57,8 +57,6 @@ struct Project {
     }
 
     func testCommands() throws -> [Command] {
-        // SwiftPM holds its lock for the whole test run, so workers would queue and time out waiting.
-        let shared = ["--skip-build", "--ignore-lock"]
         #if os(macOS)
         let testing = try !files.fileExists(atPath: root.appendingPathComponent("Tests").path) || swiftFiles(in: "Tests").contains { try read($0).contains("import Testing") }
         if !testing {
@@ -72,9 +70,11 @@ struct Project {
                 }
             }
         }
-        return [Command(root: root, arguments: ["swift", "test", "--build-system", "native"] + shared)]
+        let system = ["--build-system", "native"]
         #else
-        return [Command(root: root, arguments: ["swift", "test"] + shared)]
+        let system = [String]()
         #endif
+        // SwiftPM holds its lock for the whole test run, so workers would queue and time out waiting.
+        return [Command(root: root, arguments: ["swift", "test"] + system + ["--skip-build", "--ignore-lock"])]
     }
 }

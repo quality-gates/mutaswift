@@ -78,6 +78,25 @@ final class RunnerTests: XCTestCase {
         XCTAssertEqual(try runner.run([]).count, 0)
     }
 
+    func testSwiftTestWorkersSkipTheBuildAndItsLock() throws {
+        let commands = try Project(root: directory()).testCommands()
+        #if os(macOS)
+        let system = ["--build-system", "native"]
+        #else
+        let system = [String]()
+        #endif
+        XCTAssertEqual(commands.map(\.arguments), [["swift", "test"] + system + ["--skip-build", "--ignore-lock"]])
+    }
+
+    func testOneJobRunsOneMutantAtATime() throws {
+        let busy = try directory().appendingPathComponent("busy").path
+        let test = suite("echo Executed 1 test; mkdir '\(busy)' || exit 1; sleep 0.2; rmdir '\(busy)'")
+        let runner = Runner(project: Project(root: manager.temporaryDirectory), options: try Options(["--jobs", "1"]))
+        let edits = try discover("let x = [true, false]", path: "a").enumerated()
+            .map { Edit(id: $0.offset, mutation: $0.element) }
+        XCTAssertEqual(try runner.evaluate(edits, test, covered: nil).map(\.outcome), [.survived, .survived, .survived])
+    }
+
     func testSlowMutantLeavesTheRestToOtherWorkers() throws {
         let last = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? manager.removeItem(at: last) }
