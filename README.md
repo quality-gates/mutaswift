@@ -6,8 +6,6 @@ For example, if a bitmask changes from `flags & 3` to `flags & 2` and the tests 
 
 Use mutaswift on a **Swift package** or an **Xcode project or workspace**, including an [iOS app](#test-an-ios-app). You need macOS 14 or later and Xcode 16 or newer with Swift 6. Linux is unverified.
 
-For Xcode support, [build from main](#try-it-on-a-sample-package). The Homebrew release supports SwiftPM only.
-
 ## Install with Homebrew
 
 Homebrew builds mutaswift from source using your selected Xcode toolchain.
@@ -17,13 +15,15 @@ brew install quality-gates/tap/mutaswift
 mutaswift --version
 ```
 
+Xcode projects and workspaces require mutaswift 0.2.0 or later. If Homebrew reports an older version, [build from source](#try-it-on-a-sample-package).
+
 If Homebrew asks you to trust the formula, run `brew trust --formula quality-gates/tap/mutaswift` and repeat the install. After switching Xcode versions, run `brew reinstall quality-gates/tap/mutaswift` if the SwiftSyntax libraries no longer match.
 
 From a Swift package directory, run `mutaswift --coverage --quiet`. Only test packages you trust. Their manifests, plugins and tests run with your account’s permissions.
 
 ## Try it on a sample package
 
-These examples use the default rules on `main`. The Homebrew release may have fewer rules. Build the CLI from the same checkout as the sample package.
+Build the CLI from the same checkout as the sample package so the default rules match the example.
 
 ```sh
 git clone --depth 1 https://github.com/quality-gates/mutaswift.git
@@ -104,7 +104,7 @@ Some default rules keep their original `extended.` names so existing filters and
 
 Browse [Swift mutation examples](Benchmarks/gaps.md) by language feature or check [which edits mutaswift can generate](Benchmarks/areas.md). You can combine `--extended` and `--exhaustive`.
 
-For a custom SwiftPM target layout, use `--source-root Features` to replace the default `Sources` directory. Repeat the option for each production folder. Path filters match root-relative prefixes. Git mode selects edits whose first line changed. The default base is `origin/HEAD`, falling back to `master`. Run `"$M" --help` for all options.
+For a custom SwiftPM target layout, use `--source-root Features` to replace the default `Sources` directory. Repeat the option for each production folder. Path filters match root-relative prefixes. Git mode selects edits that overlap changed lines. For a deletion, it checks the lines on either side. The default base is `origin/HEAD`, falling back to `master`. Run `"$M" --help` for all options.
 
 ### Replay a survivor
 

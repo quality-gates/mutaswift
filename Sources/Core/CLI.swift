@@ -3,7 +3,7 @@ import Foundation
 public func main(_ args: [String]) throws -> Int32 {
     let options = try Options(args)
     if options.version {
-        FileHandle.standardOutput.write(Data("mutaswift 0.1.2\n".utf8))
+        FileHandle.standardOutput.write(Data("mutaswift 0.2.0\n".utf8))
         return 0
     }
     if options.help {

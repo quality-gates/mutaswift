@@ -114,22 +114,35 @@ final class PolicyTests: XCTestCase {
         XCTAssertEqual(try Options(["--min-covered-msi=100"]).report([rows[0]], output: sink), 0)
     }
 
+    private func capture(_ descriptor: Int32, run: () throws -> Void) throws -> String {
+        let pipe = Pipe()
+        let saved = dup(descriptor)
+        guard saved >= 0 else { throw Failure("Cannot save file descriptor") }
+        defer { close(saved) }
+        do {
+            guard dup2(pipe.fileHandleForWriting.fileDescriptor, descriptor) >= 0 else {
+                throw Failure("Cannot redirect file descriptor")
+            }
+            defer { dup2(saved, descriptor) }
+            try run()
+        }
+        try pipe.fileHandleForWriting.close()
+        return String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    }
+
+    func testVersionPrintsOneLineWithoutOpeningAProject() throws {
+        let output = try capture(STDOUT_FILENO) {
+            XCTAssertEqual(try Core.main(["--version", "/dev/null"]), 0)
+        }
+        XCTAssertNotNil(output.wholeMatch(of: /mutaswift [0-9]+\.[0-9]+\.[0-9]+\n/))
+    }
+
     func testEmptyDiffDiagnosticIsSeparateFromReport() throws {
         func diagnostic(_ flags: [String], _ results: [ResultRow], status: Int32) throws -> String {
-            let pipe = Pipe()
-            let saved = dup(STDERR_FILENO)
-            guard saved >= 0 else { throw Failure("Cannot save stderr") }
-            defer { close(saved) }
-            do {
-                guard dup2(pipe.fileHandleForWriting.fileDescriptor, STDERR_FILENO) >= 0 else {
-                    throw Failure("Cannot redirect stderr")
-                }
-                defer { dup2(saved, STDERR_FILENO) }
+            try capture(STDERR_FILENO) {
                 let code = try Options(flags + ["--json"]).report(results, output: .nullDevice)
                 XCTAssertEqual(code, status)
             }
-            try pipe.fileHandleForWriting.close()
-            return String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         }
 
         let diff = ["--git-diff-lines", "--git-diff-base", "origin/main"]
