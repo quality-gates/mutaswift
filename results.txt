@@ -48,7 +48,95 @@ import Darwin
 
 Sample the wall-clock driver with /usr/bin/sample at 1 ms for one second.
 
-CPU trials, nanoseconds per call
+Wall time in independent CLI processes and -Onone loops
+
+The host ran unrelated builds, and the load changed between blocks.
+Compare within each pair. A paired reduction is (before - after) / before.
+A pooled median comparison can overstate a change if the two middle
+observations fall in different load regimes. Each row shows medians,
+min-max ranges, the reduction of medians, and the median of pairwise
+reductions. All completed final-revision blocks are shown. For the
+microbenchmarks, subtract the bare median and divide by four sites.
+
+measure.log
+trace n=7 ns 24390.5846 (12251.1896–36179.8158) -> 39.9967 (15.7058–61.5225) reduction 99.84%; pairs faster 7; median paired reduction 99.87%
+bare 9.8874 (4.6971–19.8762); extra 7.527 ns/probe
+active n=7 ns 226.3703 (125.0699–250.9306) -> 10.2546 (9.0675–15.9525) reduction 95.47%; pairs faster 7; median paired reduction 93.48%
+bare 4.7051 (4.3627–5.9528); extra 1.387 ns/probe
+Hot n=5 s 16.7171 (12.1072–21.0102) -> 13.0906 (7.6979–16.6778) reduction 21.69%; pairs faster 4; median paired reduction 33.30%
+Benchmarks/Fixture n=5 s 22.9669 (13.4827–33.5889) -> 25.7039 (12.2568–29.1200) reduction -11.92%; pairs faster 3; median paired reduction 16.58%
+repeat.log
+trace n=7 ns 10731.0602 (7482.0219–13820.2506) -> 10.7935 (9.7419–24.5424) reduction 99.90%; pairs faster 7; median paired reduction 99.87%
+bare 4.4995 (4.3660–4.9009); extra 1.573 ns/probe
+active n=7 ns 156.8393 (118.5280–241.9683) -> 11.6843 (10.1990–22.6614) reduction 92.55%; pairs faster 7; median paired reduction 92.90%
+bare 4.9943 (4.5999–6.2394); extra 1.673 ns/probe
+Hot n=5 s 7.7904 (7.0894–16.0860) -> 6.3469 (4.9892–8.3088) reduction 18.53%; pairs faster 5; median paired reduction 20.90%
+measure.log+repeat.log
+trace n=14 ns 13761.4628 (7482.0219–36179.8158) -> 17.1440 (9.7419–61.5225) reduction 99.88%; pairs faster 14; median paired reduction 99.87%
+bare 4.8115 (4.3660–19.8762); extra 3.083 ns/probe
+active n=14 ns 172.7910 (118.5280–250.9306) -> 11.4557 (9.0675–22.6614) reduction 93.37%; pairs faster 14; median paired reduction 92.95%
+bare 4.8274 (4.3627–6.2394); extra 1.657 ns/probe
+Hot n=10 s 14.0966 (7.0894–21.0102) -> 8.0033 (4.9892–16.6778) reduction 43.22%; pairs faster 9; median paired reduction 25.66%
+Benchmarks/Fixture n=5 s 22.9669 (13.4827–33.5889) -> 25.7039 (12.2568–29.1200) reduction -11.92%; pairs faster 3; median paired reduction 16.58%
+
+Supplementary thread CPU time (ns per four-site call)
+cpu.log
+trace n=7 ns 6868.7110 (6610.2260–6952.2692) -> 9.7355 (9.4685–10.0768) reduction 99.86%; pairs faster 7; median paired reduction 99.86%
+bare 4.2989 (4.1465–4.5084); extra 1.359 ns/probe
+active n=7 ns 121.8869 (116.8815–148.4053) -> 9.8564 (9.0260–10.3756) reduction 91.91%; pairs faster 7; median paired reduction 92.09%
+bare 4.4525 (4.2984–4.5474); extra 1.351 ns/probe
+
+Validation
+- CLI: dry-run plans identical; complete reports identical within each
+  benchmark. All four mutations killed on Hot. 41/43 killed on the
+  unmodified fixture. No mutant timeouts in the benchmark reports.
+- 88 Swift tests, 17 diff-selection checks, integration, 17 acceptance
+  tests including one targeted rerun. 80/80 outcomes matched individual
+  edits. Independent probe review: PASS. Same two prior Selection.swift
+  complexity warnings.
+- test_outcomes failed under heavy contention. Both release CLIs then
+  reproduced the same failure (three failed baselines and a timeout).
+  A direct uninstrumented one-test XCTest run took 2.258 s, longer than
+  the 2 s deadline. Two targeted reruns also missed that deadline. An
+  uninstrumented failing XCTest took 5.292 s, then 0.232–0.636 s across
+  three consecutive launches. The targeted test then passed in isolation,
+  without source changes or a longer deadline. The other 16 passed in
+  both full runs.
+- The optional Swift Testing sample reported one timeout in the parallel
+  integration run. A separate comparison gave identical complete JSON
+  for all 43 mutants: 4 killed, 6 survived, 33 uncovered, no timeouts.
+- macOS changed-line mutation result:
+{"coveredCodeMsi": 0.8823529411764706, "escapedCount": 1, "killedCount": 15, "msi": 0.8823529411764706, "notCoveredCount": 0, "skippedCount": 1, "timeOutCount": 0, "totalMutantsCount": 17}
+- GitHub Actions Linux: 88 unit tests and 17 selection checks passed.
+  Changed lines: 15 killed of 17, 88.24% MSI and covered MSI.
+  https://github.com/quality-gates/mutaswift/actions/runs/53269607129
+
+The 128-site compiler control uses 32 functions with four sites each.
+The raw rows show seconds and object bytes (swiftc -swift-version 6
+-Onone -c). Trial 0 is warm-up only. Note the larger object files.
+Run mutaswift --coverage --json on the Pricing fixture and on Hot.
+Hot uses the Pricing manifest from Benchmarks/Fixture and these inputs:
+
+Sources/Pricing/Pricing.swift
+func priority(flags: Int) -> Int {
+    return flags & 3
+}
+
+Tests/PricingTests/PricingTests.swift
+import XCTest
+@testable import Pricing
+
+final class PricingTests: XCTestCase {
+    func testDistribution() {
+        var sum = 0
+        for flags in 0..<200_000 {
+            sum += priority(flags: flags)
+        }
+        XCTAssertEqual(sum, 300_000)
+    }
+}
+
+Raw supplementary CPU trials, ns/call
 0 trace old 6937.7113 200000 calls, 4 markers 0 errors
 0 trace final 9.4685 20000000 calls, 4 markers 0 errors
 0 trace bare 4.1465 20000000 calls, 0 markers 0 errors
@@ -98,12 +186,7 @@ active old 7 median 121.8869 range 116.8815 148.4053 ns/call
 active final 7 median 9.8564 range 9.026 10.3756 ns/call
 active bare 7 median 4.4525 range 4.2984 4.5474 ns/call
 
-Wall time diagnostics: probes and compiler control.
-The compiler control uses 32 functions with 4 sites each, 128 IDs in total.
-It reports seconds and object bytes for swiftc -swift-version 6 -Onone -c.
-Compiler trial 0 is warm-up only. For the CLI test, compare all JSON, reject
-any timeout, and check 4 of 4 mutants killed on Hot and 41 of 43 killed on
-the unchanged Pricing fixture.
+Raw wall trials, ns/call for the loop, seconds for the CLI: measure.log
 0 trace old 36179.8158 200000 calls, 4 markers 0 errors
 0 trace final 57.4819 20000000 calls, 4 markers 0 errors
 0 trace bare 19.8762 20000000 calls, 0 markers 0 errors
@@ -170,12 +253,6 @@ active bare 7 median 4.7051 range 4.3627 5.9528 ns/call
 7 old 0.3885791669999996 18640 128 sites, 0 errors
 final 7 median 454.9734170000006 ms, range 323.0417499999998 1113.992834
 old 7 median 388.57916699999964 ms, range 297.1512079999998 454.776458
-
-First end-to-end block under contention. Whole-process seconds for
-mutaswift --coverage --json on isolated package copies. Compare full
-JSON within each workload. Each trial starts a new release CLI process.
-The five Hot reports matched the original baseline in every pair.
-
 0 Hot base 21.0102 4 mutants 0 errors
 0 Hot ready 14.0146 4 mutants 0 errors
 1 Hot ready 13.0906 4 mutants 0 errors
@@ -188,24 +265,77 @@ The five Hot reports matched the original baseline in every pair.
 4 Hot ready 16.6778 4 mutants 0 errors
 Hot base 5 median 16.7171 range 12.1072 21.0102 s
 Hot ready 5 median 13.0906 range 7.6979 16.6778 s
+0 Benchmarks/Fixture base 33.5889 43 mutants 0 errors
+0 Benchmarks/Fixture ready 25.7039 43 mutants 0 errors
+1 Benchmarks/Fixture ready 24.1814 43 mutants 0 errors
+1 Benchmarks/Fixture base 31.8124 43 mutants 0 errors
+2 Benchmarks/Fixture base 22.9669 43 mutants 0 errors
+2 Benchmarks/Fixture ready 25.7283 43 mutants 0 errors
+3 Benchmarks/Fixture ready 29.12 43 mutants 0 errors
+3 Benchmarks/Fixture base 13.4827 43 mutants 0 errors
+4 Benchmarks/Fixture base 14.6923 43 mutants 0 errors
+4 Benchmarks/Fixture ready 12.2568 43 mutants 0 errors
+Benchmarks/Fixture base 5 median 22.9669 range 13.4827 33.5889 s
+Benchmarks/Fixture ready 5 median 25.7039 range 12.2568 29.12 s
 
-Hot uses the Pricing manifest from Benchmarks/Fixture and these inputs:
-
-Sources/Pricing/Pricing.swift
-func priority(flags: Int) -> Int {
-    return flags & 3
-}
-
-Tests/PricingTests/PricingTests.swift
-import XCTest
-@testable import Pricing
-
-final class PricingTests: XCTestCase {
-    func testDistribution() {
-        var sum = 0
-        for flags in 0..<200_000 {
-            sum += priority(flags: flags)
-        }
-        XCTAssertEqual(sum, 300_000)
-    }
-}
+Raw wall trials, ns/call for the loop, seconds for the CLI: repeat.log
+0 trace old 8059.9925 200000 calls, 4 markers 0 errors
+0 trace final 9.7419 20000000 calls, 4 markers 0 errors
+0 trace bare 4.4855 20000000 calls, 0 markers 0 errors
+1 trace bare 4.7025 20000000 calls, 0 markers 0 errors
+1 trace final 10.2026 20000000 calls, 4 markers 0 errors
+1 trace old 7482.0219 200000 calls, 4 markers 0 errors
+2 trace old 8635.1494 200000 calls, 4 markers 0 errors
+2 trace final 10.7935 20000000 calls, 4 markers 0 errors
+2 trace bare 4.9009 20000000 calls, 0 markers 0 errors
+3 trace bare 4.4995 20000000 calls, 0 markers 0 errors
+3 trace final 16.4534 20000000 calls, 4 markers 0 errors
+3 trace old 12244.7008 200000 calls, 4 markers 0 errors
+4 trace old 13820.2506 200000 calls, 4 markers 0 errors
+4 trace final 10.2569 20000000 calls, 4 markers 0 errors
+4 trace bare 4.3749 20000000 calls, 0 markers 0 errors
+5 trace bare 4.366 20000000 calls, 0 markers 0 errors
+5 trace final 17.8346 20000000 calls, 4 markers 0 errors
+5 trace old 13702.675 200000 calls, 4 markers 0 errors
+6 trace old 10731.0602 200000 calls, 4 markers 0 errors
+6 trace final 24.5424 20000000 calls, 4 markers 0 errors
+6 trace bare 4.722 20000000 calls, 0 markers 0 errors
+trace old 7 median 10731.0602 range 7482.0219 13820.2506 ns/call
+trace final 7 median 10.7935 range 9.7419 24.5424 ns/call
+trace bare 7 median 4.4995 range 4.366 4.9009 ns/call
+0 active old 150.909 2000000 calls, 0 markers 0 errors
+0 active final 22.6614 20000000 calls, 0 markers 0 errors
+0 active bare 6.2394 20000000 calls, 0 markers 0 errors
+1 active bare 5.6251 20000000 calls, 0 markers 0 errors
+1 active final 19.2501 20000000 calls, 0 markers 0 errors
+1 active old 129.2382 2000000 calls, 0 markers 0 errors
+2 active old 118.528 2000000 calls, 0 markers 0 errors
+2 active final 10.199 20000000 calls, 0 markers 0 errors
+2 active bare 4.8233 20000000 calls, 0 markers 0 errors
+3 active bare 4.8314 20000000 calls, 0 markers 0 errors
+3 active final 11.6843 20000000 calls, 0 markers 0 errors
+3 active old 188.7426 2000000 calls, 0 markers 0 errors
+4 active old 208.0086 2000000 calls, 0 markers 0 errors
+4 active final 14.5555 20000000 calls, 0 markers 0 errors
+4 active bare 4.9943 20000000 calls, 0 markers 0 errors
+5 active bare 5.9008 20000000 calls, 0 markers 0 errors
+5 active final 11.2271 20000000 calls, 0 markers 0 errors
+5 active old 241.9683 2000000 calls, 0 markers 0 errors
+6 active old 156.8393 2000000 calls, 0 markers 0 errors
+6 active final 11.1411 20000000 calls, 0 markers 0 errors
+6 active bare 4.5999 20000000 calls, 0 markers 0 errors
+active old 7 median 156.8393 range 118.528 241.9683 ns/call
+active final 7 median 11.6843 range 10.199 22.6614 ns/call
+active bare 7 median 4.9943 range 4.5999 6.2394 ns/call
+0 Hot base 9.2435 4 mutants 0 errors
+0 Hot ready 7.5683 4 mutants 0 errors
+1 Hot ready 6.1625 4 mutants 0 errors
+1 Hot base 7.7904 4 mutants 0 errors
+2 Hot base 7.5914 4 mutants 0 errors
+2 Hot ready 6.3469 4 mutants 0 errors
+3 Hot ready 4.9892 4 mutants 0 errors
+3 Hot base 7.0894 4 mutants 0 errors
+4 Hot base 16.086 4 mutants 0 errors
+4 Hot ready 8.3088 4 mutants 0 errors
+Hot base 5 median 7.7904 range 7.0894 16.086 s
+Hot ready 5 median 6.3469 range 4.9892 8.3088 s
