@@ -1,0 +1,211 @@
+mutaswift / SwiftPM coverage probes
+
+Before: ce83ae77a05ee586174e1f69ab4b975fb5ed3285 (base / old)
+After:  7e5af688dfe537e59e77bb439465b0f62ebfc2ad (ready / final)
+Apple M3, macOS, Apple Swift 6.4.4. Release CLI, debug tests.
+
+Thread CPU time per four-site call (7 interleaved trials)
+
+trace old 7 median 6868.711 range 6610.226 6952.2692 ns/call
+trace final 7 median 9.7355 range 9.4685 10.0768 ns/call
+trace bare 7 median 4.2989 range 4.1465 4.5084 ns/call
+active old 7 median 121.8869 range 116.8815 148.4053 ns/call
+active final 7 median 9.8564 range 9.026 10.3756 ns/call
+active bare 7 median 4.4525 range 4.2984 4.5474 ns/call
+
+Sampled wall time in the coverage loop (1 ms interval, 1 s)
+old     545/836 samples in stat
+final     0/866 samples in stat
+
+Swift tests: 88 passed, 0 failed
+Independent probe verification: PASS  /  all four mutant sums and trace markers matched
+
+The probe driver calls priority(flags:) repeatedly. Each unmutated call
+reaches four sites. The trace is a set of IDs. A run is rejected unless
+the sums and exact marker names match. The active case uses ID 3. The
+bare case uses the uninstrumented function. Coverage and activation run in separate processes. Each trace
+starts with an empty directory. The order alternates.
+
+The host was busy with unrelated builds. To distinguish scheduling from
+actual work, the supplementary CPU trials below use per-thread CPU time.
+Do not treat them as end-to-end elapsed times. The original wall timer
+uses DispatchTime.now().uptimeNanoseconds. The loop and checks are the same.
+
+Compile with swiftc -swift-version 6 -Onone with the original function or
+its rendered Schema (all four dry-run edits, in order) and this driver:
+
+import Darwin
+@main struct Run {
+    static func main() {
+        let n = Int(CommandLine.arguments[1])!
+        var sum = 0
+        let t = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        var flags = 0
+        while flags < n { sum &+= priority(flags: flags); flags &+= 1 }
+        print(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - t, sum)
+    }
+}
+
+Sample the wall-clock driver with /usr/bin/sample at 1 ms for one second.
+
+CPU trials, nanoseconds per call
+0 trace old 6937.7113 200000 calls, 4 markers 0 errors
+0 trace final 9.4685 20000000 calls, 4 markers 0 errors
+0 trace bare 4.1465 20000000 calls, 0 markers 0 errors
+1 trace bare 4.2799 20000000 calls, 0 markers 0 errors
+1 trace final 9.5878 20000000 calls, 4 markers 0 errors
+1 trace old 6610.226 200000 calls, 4 markers 0 errors
+2 trace old 6925.5179 200000 calls, 4 markers 0 errors
+2 trace final 10.013 20000000 calls, 4 markers 0 errors
+2 trace bare 4.5084 20000000 calls, 0 markers 0 errors
+3 trace bare 4.2989 20000000 calls, 0 markers 0 errors
+3 trace final 9.7355 20000000 calls, 4 markers 0 errors
+3 trace old 6868.711 200000 calls, 4 markers 0 errors
+4 trace old 6697.2879 200000 calls, 4 markers 0 errors
+4 trace final 9.634 20000000 calls, 4 markers 0 errors
+4 trace bare 4.3001 20000000 calls, 0 markers 0 errors
+5 trace bare 4.2882 20000000 calls, 0 markers 0 errors
+5 trace final 9.8448 20000000 calls, 4 markers 0 errors
+5 trace old 6867.5877 200000 calls, 4 markers 0 errors
+6 trace old 6952.2692 200000 calls, 4 markers 0 errors
+6 trace final 10.0768 20000000 calls, 4 markers 0 errors
+6 trace bare 4.3333 20000000 calls, 0 markers 0 errors
+trace old 7 median 6868.711 range 6610.226 6952.2692 ns/call
+trace final 7 median 9.7355 range 9.4685 10.0768 ns/call
+trace bare 7 median 4.2989 range 4.1465 4.5084 ns/call
+0 active old 123.0711 2000000 calls, 0 markers 0 errors
+0 active final 10.1107 20000000 calls, 0 markers 0 errors
+0 active bare 4.5038 20000000 calls, 0 markers 0 errors
+1 active bare 4.5474 20000000 calls, 0 markers 0 errors
+1 active final 10.3756 20000000 calls, 0 markers 0 errors
+1 active old 124.0615 2000000 calls, 0 markers 0 errors
+2 active old 119.9559 2000000 calls, 0 markers 0 errors
+2 active final 9.4926 20000000 calls, 0 markers 0 errors
+2 active bare 4.5074 20000000 calls, 0 markers 0 errors
+3 active bare 4.4525 20000000 calls, 0 markers 0 errors
+3 active final 9.9234 20000000 calls, 0 markers 0 errors
+3 active old 148.4053 2000000 calls, 0 markers 0 errors
+4 active old 121.8869 2000000 calls, 0 markers 0 errors
+4 active final 9.6142 20000000 calls, 0 markers 0 errors
+4 active bare 4.2984 20000000 calls, 0 markers 0 errors
+5 active bare 4.3138 20000000 calls, 0 markers 0 errors
+5 active final 9.8564 20000000 calls, 0 markers 0 errors
+5 active old 121.4215 2000000 calls, 0 markers 0 errors
+6 active old 116.8815 2000000 calls, 0 markers 0 errors
+6 active final 9.026 20000000 calls, 0 markers 0 errors
+6 active bare 4.4256 20000000 calls, 0 markers 0 errors
+active old 7 median 121.8869 range 116.8815 148.4053 ns/call
+active final 7 median 9.8564 range 9.026 10.3756 ns/call
+active bare 7 median 4.4525 range 4.2984 4.5474 ns/call
+
+Wall time diagnostics: probes and compiler control.
+The compiler control uses 32 functions with 4 sites each, 128 IDs in total.
+It reports seconds and object bytes for swiftc -swift-version 6 -Onone -c.
+Compiler trial 0 is warm-up only. For the CLI test, compare all JSON, reject
+any timeout, and check 4 of 4 mutants killed on Hot and 41 of 43 killed on
+the unchanged Pricing fixture.
+0 trace old 36179.8158 200000 calls, 4 markers 0 errors
+0 trace final 57.4819 20000000 calls, 4 markers 0 errors
+0 trace bare 19.8762 20000000 calls, 0 markers 0 errors
+1 trace bare 18.835 20000000 calls, 0 markers 0 errors
+1 trace final 61.5225 20000000 calls, 4 markers 0 errors
+1 trace old 30925.7881 200000 calls, 4 markers 0 errors
+2 trace old 31151.4058 200000 calls, 4 markers 0 errors
+2 trace final 39.9967 20000000 calls, 4 markers 0 errors
+2 trace bare 9.8874 20000000 calls, 0 markers 0 errors
+3 trace bare 12.6639 20000000 calls, 0 markers 0 errors
+3 trace final 45.8617 20000000 calls, 4 markers 0 errors
+3 trace old 23902.5931 200000 calls, 4 markers 0 errors
+4 trace old 22864.8408 200000 calls, 4 markers 0 errors
+4 trace final 26.331 20000000 calls, 4 markers 0 errors
+4 trace bare 4.6971 20000000 calls, 0 markers 0 errors
+5 trace bare 4.9801 20000000 calls, 0 markers 0 errors
+5 trace final 15.7736 20000000 calls, 4 markers 0 errors
+5 trace old 24390.5846 200000 calls, 4 markers 0 errors
+6 trace old 12251.1896 200000 calls, 4 markers 0 errors
+6 trace final 15.7058 20000000 calls, 4 markers 0 errors
+6 trace bare 5.0256 20000000 calls, 0 markers 0 errors
+trace old 7 median 24390.5846 range 12251.1896 36179.8158 ns/call
+trace final 7 median 39.9967 range 15.7058 61.5225 ns/call
+trace bare 7 median 9.8874 range 4.6971 19.8762 ns/call
+0 active old 154.1203 2000000 calls, 0 markers 0 errors
+0 active final 11.8721 20000000 calls, 0 markers 0 errors
+0 active bare 5.1263 20000000 calls, 0 markers 0 errors
+1 active bare 4.7051 20000000 calls, 0 markers 0 errors
+1 active final 15.9525 20000000 calls, 0 markers 0 errors
+1 active old 244.7016 2000000 calls, 0 markers 0 errors
+2 active old 128.0226 2000000 calls, 0 markers 0 errors
+2 active final 14.2658 20000000 calls, 0 markers 0 errors
+2 active bare 4.6637 20000000 calls, 0 markers 0 errors
+3 active bare 4.4768 20000000 calls, 0 markers 0 errors
+3 active final 10.2546 20000000 calls, 0 markers 0 errors
+3 active old 226.3703 2000000 calls, 0 markers 0 errors
+4 active old 125.0699 2000000 calls, 0 markers 0 errors
+4 active final 10.1431 20000000 calls, 0 markers 0 errors
+4 active bare 5.9528 20000000 calls, 0 markers 0 errors
+5 active bare 4.7056 20000000 calls, 0 markers 0 errors
+5 active final 10.1624 20000000 calls, 0 markers 0 errors
+5 active old 243.113 2000000 calls, 0 markers 0 errors
+6 active old 250.9306 2000000 calls, 0 markers 0 errors
+6 active final 9.0675 20000000 calls, 0 markers 0 errors
+6 active bare 4.3627 20000000 calls, 0 markers 0 errors
+active old 7 median 226.3703 range 125.0699 250.9306 ns/call
+active final 7 median 10.2546 range 9.0675 15.9525 ns/call
+active bare 7 median 4.7051 range 4.3627 5.9528 ns/call
+0 old 0.576218834 18640 128 sites, 0 errors
+0 final 0.37650033299999996 139008 128 sites, 0 errors
+1 final 0.38301525000000014 139008 128 sites, 0 errors
+1 old 0.381219792 18640 128 sites, 0 errors
+2 old 0.39402637499999993 18640 128 sites, 0 errors
+2 final 0.6815012920000001 139008 128 sites, 0 errors
+3 final 1.1139928339999998 139008 128 sites, 0 errors
+3 old 0.454776458 18640 128 sites, 0 errors
+4 old 0.39251045900000037 18640 128 sites, 0 errors
+4 final 0.4549734170000006 139008 128 sites, 0 errors
+5 final 0.3230417499999998 139008 128 sites, 0 errors
+5 old 0.3380550420000006 18640 128 sites, 0 errors
+6 old 0.29715120799999983 18640 128 sites, 0 errors
+6 final 0.4239067090000006 139008 128 sites, 0 errors
+7 final 0.4599721670000001 139008 128 sites, 0 errors
+7 old 0.3885791669999996 18640 128 sites, 0 errors
+final 7 median 454.9734170000006 ms, range 323.0417499999998 1113.992834
+old 7 median 388.57916699999964 ms, range 297.1512079999998 454.776458
+
+First end-to-end block under contention. Whole-process seconds for
+mutaswift --coverage --json on isolated package copies. Compare full
+JSON within each workload. Each trial starts a new release CLI process.
+The five Hot reports matched the original baseline in every pair.
+
+0 Hot base 21.0102 4 mutants 0 errors
+0 Hot ready 14.0146 4 mutants 0 errors
+1 Hot ready 13.0906 4 mutants 0 errors
+1 Hot base 16.7171 4 mutants 0 errors
+2 Hot base 16.9221 4 mutants 0 errors
+2 Hot ready 11.258 4 mutants 0 errors
+3 Hot ready 7.6979 4 mutants 0 errors
+3 Hot base 12.1072 4 mutants 0 errors
+4 Hot base 16.2156 4 mutants 0 errors
+4 Hot ready 16.6778 4 mutants 0 errors
+Hot base 5 median 16.7171 range 12.1072 21.0102 s
+Hot ready 5 median 13.0906 range 7.6979 16.6778 s
+
+Hot uses the Pricing manifest from Benchmarks/Fixture and these inputs:
+
+Sources/Pricing/Pricing.swift
+func priority(flags: Int) -> Int {
+    return flags & 3
+}
+
+Tests/PricingTests/PricingTests.swift
+import XCTest
+@testable import Pricing
+
+final class PricingTests: XCTestCase {
+    func testDistribution() {
+        var sum = 0
+        for flags in 0..<200_000 {
+            sum += priority(flags: flags)
+        }
+        XCTAssertEqual(sum, 300_000)
+    }
+}
