@@ -10,11 +10,30 @@ final class SchemaTests: XCTestCase {
                                            start: start, end: end, replacement: "0"))
         }
         let edits = [edit(2,5,6),edit(1,0,6),edit(3,0,2),edit(4,7,8),edit(5,5,6)]
-        let rendered = Schema(bytes: bytes, edits: edits).render()
-        XCTAssertEqual(rendered.components(separatedBy: "\n")[0],
-          "(__mutaswiftHit(1) ? (0) : ((__mutaswiftHit(3) ? (0) : (π)) + (__mutaswiftHit(2) ? (0) : ((__mutaswiftHit(5) ? (0) : (3))))));(__mutaswiftHit(4) ? (0) : (4))")
-        XCTAssertTrue(rendered.contains("private func __mutaswiftHit"))
-        XCTAssertEqual(Schema(bytes: bytes, edits: []).render(), "π + 3;4" + Schema.probe)
+        let schema = Schema(bytes: bytes, edits: edits)
+        let name = schema.probeName
+        XCTAssertTrue(name.hasPrefix("__Mutaswift_"))
+        let lines = schema.render().components(separatedBy: "\n")
+        XCTAssertEqual(lines[0],
+          "(\(name).hit_1 ? (0) : ((\(name).hit_3 ? (0) : (π)) + (\(name).hit_2 ? (0) : ((\(name).hit_5 ? (0) : (3))))));(\(name).hit_4 ? (0) : (4))")
+        XCTAssertTrue(lines.contains("private enum \(name) {"))
+        for edit in edits {
+            XCTAssertTrue(lines.contains { $0.hasSuffix("static let hit_\(edit.id) = hit(\(edit.id))") })
+        }
+        XCTAssertTrue(Schema(bytes: bytes, edits: []).render().hasPrefix("π + 3;4\n"))
+    }
+
+    func testTraceFailureIsDistinctFromARejectedBatch() throws {
+        let root = FileManager.default.temporaryDirectory
+        let command = Command(root: root, arguments: ["sh", "-c", "echo 'Cannot write mutation coverage to /trace'; exit 1"])
+        let suite = Suite(commands: [command], timeout: 3)
+        XCTAssertThrowsError(try suite.baseline(["MUTASWIFT_TRACE": "/trace"])) {
+            XCTAssertTrue($0 is TraceFailure)
+            XCTAssertEqual(String(describing: $0), "Cannot write mutation coverage to /trace")
+        }
+        XCTAssertThrowsError(try suite.baseline(["MUTASWIFT_TRACE": "/other"])) {
+            XCTAssertTrue($0 is Failure)
+        }
     }
 
     func testProcess() throws {

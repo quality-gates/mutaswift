@@ -10,6 +10,10 @@ struct Suite: Sendable {
         for command in commands {
             let result = try command.run(timeout, env: env)
             guard result.status == 0, executed(result.output) else {
+                if let folder = env["MUTASWIFT_TRACE"] {
+                    let failure = TraceFailure(folder: folder)
+                    if result.output.contains(failure.description) { throw failure }
+                }
                 throw Failure("Expected a passing test suite. Run swift test to inspect failures.")
             }
             text.append(result.output)
@@ -157,6 +161,8 @@ struct Runner {
         let output: String
         do {
             output = try suite.baseline(options.coverage ? ["MUTASWIFT_TRACE": trace.path] : [:])
+        } catch let error as TraceFailure {
+            throw error
         } catch { return nil }
         let hits = try FileManager.default.contentsOfDirectory(atPath: trace.path).compactMap(Int.init)
         let mapping = selection(suite, output, trace)
