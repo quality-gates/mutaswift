@@ -5,9 +5,16 @@ struct Edit: Sendable {
     let mutation: Mutation
 }
 
+struct TraceFailure: Error, CustomStringConvertible {
+    static let prefix = "Cannot write mutation coverage to "
+    let folder: String
+    var description: String { Self.prefix + folder }
+}
+
 struct Schema {
     let bytes: [UInt8]
     let edits: [Edit]
+    let probeName = "__Mutaswift_\(UInt64.random(in: .min ... .max))"
 
     func render() -> String {
         let ordered = edits.sorted { a, b in
@@ -27,7 +34,7 @@ struct Schema {
                 ends.removeLast()
             }
             output.append(slice(cursor, site.start))
-            output += "(__mutaswiftHit(\(edit.id)) ? (\(site.replacement)) : ("
+            output += "(\(probeName).hit_\(edit.id) ? (\(site.replacement)) : ("
             cursor = site.start
             ends.append(site.end)
         }
@@ -35,27 +42,37 @@ struct Schema {
             output.append(slice(cursor, end) + "))")
             cursor = end
         }
-        return "\(output)\(slice(cursor, bytes.count))\(Self.probe)"
+        return "\(output)\(slice(cursor, bytes.count))\(probe)"
     }
 
     private func slice(_ start: Int, _ end: Int) -> String {
         String(decoding: bytes[start..<end], as: UTF8.self)
     }
 
-    static let probe = #"""
+    private var probe: String {
+        let sites = edits.map { "    nonisolated static let hit_\($0.id) = hit(\($0.id))" }
+        return #"""
 
-    import Foundation
-    private let __mutaswiftID = ProcessInfo.processInfo.environment["MUTASWIFT_ID"]
-    private let __mutaswiftTrace = ProcessInfo.processInfo.environment["MUTASWIFT_TRACE"]
-    private func __mutaswiftHit(_ id: Int) -> Bool {
-        if let folder = __mutaswiftTrace {
-            let path = folder + "/" + String(id)
-            if !FileManager.default.fileExists(atPath: path) {
-                _ = FileManager.default.createFile(atPath: path, contents: nil)
+        import Foundation
+        private enum \#(probeName) {
+            nonisolated static let active = ProcessInfo.processInfo.environment["MUTASWIFT_ID"]
+            nonisolated static let trace = ProcessInfo.processInfo.environment["MUTASWIFT_TRACE"]
+
+            nonisolated static func hit(_ id: Int) -> Bool {
+                if let folder = trace {
+                    let path = folder + "/" + String(id)
+                    guard FileManager.default.createFile(atPath: path, contents: nil) else {
+                        Swift.print("\#(TraceFailure.prefix)" + folder)
+                        let terminate: (Int32) -> Never = exit
+                        terminate(1)
+                    }
+                }
+                return active == String(id)
             }
-        }
-        return __mutaswiftID == String(id)
-    }
 
-    """#
+        \#(sites.joined(separator: "\n"))
+        }
+
+        """#
+    }
 }

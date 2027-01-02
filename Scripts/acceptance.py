@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -163,6 +164,66 @@ class Acceptance(unittest.TestCase):
                 self.assertEqual([r['outcome'] for r in report['results']], [outcome])
                 self.assertEqual(report['summary']['msi'], killed)
                 self.assertEqual(report['summary']['coveredCodeMsi'], killed)
+
+    def test_concurrent_hits_leave_untaken_branches_uncovered(self):
+        self.source.write_text('extension Item { func choose(_ first: Bool) -> Bool { first ? true : false } }')
+        self.source.with_name('B.swift').write_text('''
+struct Flag { let hit_0: Bool }
+struct Item { let __Mutaswift: Flag }
+struct Data {}
+struct Foundation {}
+private enum __Mutaswift {}
+func second() -> Bool { false }
+''')
+        tests = '''import Dispatch
+import XCTest
+@testable import Pricing
+final class Check: XCTestCase {
+    func record(_ name: String) {
+        if let id = ProcessInfo.processInfo.environment["MUTASWIFT_ID"] {
+            _ = FileManager.default.createFile(atPath: RUNS + "/" + id + name, contents: nil)
+        }
+    }
+    func testFirst() {
+        record("first")
+        DispatchQueue.concurrentPerform(iterations: 16) { _ in
+            let item = Item(__Mutaswift: Flag(hit_0: false))
+            _ = item.choose(true)
+            XCTAssertTrue(item.choose(true))
+        }
+    }
+    func testSecond() {
+        record("second")
+        XCTAssertFalse(second())
+    }
+}
+'''
+        for flag in ('--coverage', '--per-test'):
+            runs = self.package.parent / flag
+            runs.mkdir()
+            self.test.write_text(tests.replace('RUNS', json.dumps(str(runs), ensure_ascii=False)))
+            rows = self.cli(flag, '--enable', 'boolean')['results']
+            self.assertEqual([r['outcome'] for r in rows], ['killed', 'uncovered', 'killed'])
+            expected = ['0first', '0second', '2first', '2second']
+            if flag == '--per-test' and sys.platform == 'darwin':
+                expected = ['0first', '2second']
+            self.assertEqual(sorted(p.name for p in runs.iterdir()), expected)
+
+    def test_lost_trace_is_not_reported_as_uncovered(self):
+        self.source.with_name('Log.swift').write_text(r'''
+func print(_ items: Any..., separator: String = " ", terminator: String = "\n") {}
+func exit(_ code: Int) {}
+''')
+        self.case('''
+            if let path = ProcessInfo.processInfo.environment["MUTASWIFT_TRACE"] {
+                let files = FileManager.default
+                try! files.moveItem(atPath: path, toPath: path + ".away")
+                _ = enabled()
+                try! files.moveItem(atPath: path + ".away", toPath: path)
+            }
+            XCTAssertTrue(enabled())
+        ''')
+        self.cli('--coverage', code=3)
 
     def test_batch_recovery(self):
         self.source.write_text(
