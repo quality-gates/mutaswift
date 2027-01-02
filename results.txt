@@ -1,0 +1,22 @@
+mutaswift 0.2.0 / macOS / release candidate
+1716c0cae3c58d44169869c0ec53c283e0db500b
+ed49675feba05d2acbccac8e228a70bfed35d9d8
+
+swift-driver version: 1.168.6 Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+Target: arm64-apple-macosx26.0
+	 Executed 89 tests, with 0 failures (0 unexpected) in 1.273 (1.285) seconds
+mutaswift 0.2.0
+Fixture plan unchanged
+Sources/Pricing/Pricing.swift:6:19 survived integer.increment → "1"
+Sources/Pricing/Pricing.swift:21:20 survived integer.decrement → "2"
+43 total, 41 killed, 2 survived, 0 uncovered, 0 invalid, 0 timed out
+MSI 95.35%, covered MSI 95.35%
+
+python3 Scripts/diff-aware-proof.py
+Ran 17 tests in 27.027s
+OK
+
+Changed lines vs e8e9398
+Selected 2 | killed 2 | survived 0 | MSI 100.00% | covered MSI 100.00%
+{"results":[{"mutation":{"column":46,"end":197,"id":"Sources/Core/CLI.swift@178-197:string:IiI=","kind":"string","line":6,"path":"Sources/Core/CLI.swift","replacement":"\"\"","start":178},"outcome":"killed"},{"mutation":{"column":46,"end":197,"id":"Sources/Core/CLI.swift@178-197:extended.trim:Im11dGFzd2lmdCAwLjIuMCI=","kind":"extended.trim","line":6,"path":"Sources/Core/CLI.swift","replacement":"\"mutaswift 0.2.0\"","start":178},"outcome":"killed"}],"summary":{"coveredCodeMsi":1,"escapedCount":0,"killedCount":2,"msi":1,"notCoveredCount":0,"skippedCount":0,"timeOutCount":0,"totalMutantsCount":2}}
+
