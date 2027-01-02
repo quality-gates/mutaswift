@@ -210,6 +210,7 @@ final class Check: XCTestCase {
             self.assertEqual(sorted(p.name for p in runs.iterdir()), expected)
 
     def test_lost_trace_is_not_reported_as_uncovered(self):
+        self.source.with_name('Log.swift').write_text('func print(_ message: String) {}\nfunc exit(_ code: Int) {}')
         self.case('''
             if let path = ProcessInfo.processInfo.environment["MUTASWIFT_TRACE"] {
                 let files = FileManager.default

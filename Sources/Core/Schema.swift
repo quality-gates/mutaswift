@@ -62,8 +62,9 @@ struct Schema {
                 if let folder = trace {
                     let path = folder + "/" + String(id)
                     guard FileManager.default.createFile(atPath: path, contents: nil) else {
-                        print("\#(TraceFailure.prefix)" + folder)
-                        exit(1)
+                        print("\#(TraceFailure.prefix)" + folder, terminator: "\n")
+                        let terminate: (Int32) -> Never = exit
+                        terminate(1)
                     }
                 }
                 return active == String(id)
